@@ -1,12 +1,12 @@
 ---
-title: Landing
+title: Landing page
 when: a landing page or website that pitches a product, launch or idea, persuading the reader with one promise, proof and a call to action
-tags: landing, website, homepage, pitch, product, launch, marketing, sell, startup, pricing, sign up, persuade, promo, hero section
+tags: landing page, website, homepage, pitch, product, launch, marketing, sell, startup, pricing, sign up, persuade, promo, hero section
 pairs: look/editorial-paper, look/cinematic-dark, motion/fluid, motion/materialize
 avoid: form/monitor
 kit: Reveal, Stagger, Press, Materialize, Pane, Surface
 ---
-# Landing
+# Landing page
 
 ## When it fits
 

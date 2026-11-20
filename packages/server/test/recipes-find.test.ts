@@ -134,6 +134,14 @@ describe("findRecipes on the real built-in recipes", () => {
     expect(pick(need, axis)).toContain(name);
   });
 
+  test("a moon landing is not a landing page: explainer in the top 2, landing not first", () => {
+    const got = findRecipes(real, "explain the moon landing to kids, playful").form.map((p) => p.recipe.name);
+    expect(got.slice(0, 2)).toContain("explainer");
+    expect(got[0]).not.toBe("landing");
+    for (const need of ["a landing page for a notes app", "landing-page for my band", "a landing site for a launch"])
+      expect(pick(need, "form")[0], need).toBe("landing");
+  });
+
   test("held-out needs: at least 9 of 15 in the top 3", () => {
     const misses = HELDOUT.filter(([n, a, e]) => !pick(n, a).includes(e)).map(([n, a, e]) => `${n} -> ${a}/${e} got ${pick(n, a).join(", ")}`);
     expect(HELDOUT.length - misses.length, misses.join("\n")).toBeGreaterThanOrEqual(9);

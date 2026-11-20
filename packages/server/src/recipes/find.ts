@@ -20,7 +20,14 @@ export function stem(w: string): string {
   for (const suf of ["ing", "ed", "ly"]) if (w.endsWith(suf) && w.length - suf.length >= 3) return w.slice(0, -suf.length);
   return w;
 }
-const tokens = (s: string): string[] => (s.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((w) => !STOP.has(w)).map(stem);
+/**
+ * "landing" names the landing-page form only beside "page", "homepage" or "site": that pair is joined into one
+ * token ("landingpage") in the query and the documents alike, and a bare "landing" (a moon landing) is not indexed.
+ */
+const LANDING_PAIR = /\blanding[\s-]+(?:pages?|homepages?|sites?|websites?)\b/g;
+const words = (s: string): string[] =>
+  (s.toLowerCase().replace(LANDING_PAIR, "landingpage").match(/[a-z0-9]+/g) ?? []).filter((w) => w !== "landing" && !STOP.has(w));
+const tokens = (s: string): string[] => words(s).map(stem);
 const docTokens = (r: Recipe): string[] => [
   ...tokens(r.name.replace(/-/g, " ")), ...tokens(r.title), ...tokens(r.when),
   ...r.tags.flatMap((t) => [...tokens(t), ...tokens(t)]),
@@ -50,14 +57,13 @@ function rankAxis(list: Recipe[], query: string[]): { recipe: Recipe; score: num
 
 /** Rank recipes against a need, per axis. An axis where nothing matches gets its default, marked as such. */
 export function findRecipes(all: Recipe[], need: string, k = 3): Record<Axis, Pick[]> {
-  const raw = (need ?? "").toLowerCase().slice(0, MAX_QUERY).match(/[a-z0-9]+/g) ?? [];
-  const query = [...new Set(raw.filter((w) => !STOP.has(w)).map(stem))];
+  const query = [...new Set(tokens((need ?? "").slice(0, MAX_QUERY)))];
   const out = {} as Record<Axis, Pick[]>;
   for (const axis of AXES) {
     const list = all.filter((r) => r.axis === axis);
     const ranked = rankAxis(list, query).filter((x) => x.score > 0).slice(0, Math.max(1, k));
     if (ranked.length) {
-      out[axis] = ranked.map((x) => ({ recipe: x.recipe, score: x.score, why: `matched ${x.hits.join(", ")}` }));
+      out[axis] = ranked.map((x) => ({ recipe: x.recipe, score: x.score, why: `matched ${x.hits.map((h) => (h === "landingpage" ? "landing page" : h)).join(", ")}` }));
     } else {
       const d = list.find((r) => r.name === DEFAULTS[axis]) ?? list[0];
       out[axis] = d ? [{ recipe: d, score: 0, why: "a safe default; nothing matched" }] : [];
