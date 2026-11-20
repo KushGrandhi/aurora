@@ -33,7 +33,7 @@ Generic tiles and default charts in boxes look machine-made. Open the example cl
 - **Numbers from the queries:** in `App.tsx`, `useQuery("name")` gives a query's rows and updates when params change. Never type a figure from the data.
 - **The reader acts:** make what they change a param (the picked case, a cutoff, a scenario) and `const [v, setV] = useParamState("name")`: setting it re-runs the queries that read it. Give the job the controls it needs: pick a case, drag a value, switch views. A page with nothing to change is a poster.
 - **Parts:** `aurora/kit` has `Picker` (a rail, a select on a phone), `Bars` (with a threshold line), `SearchTable`, `Tabs`, `fmt` and `Surface`; draw anything else with SVG or d3.
-- **A surface, not a flat page:** `<Surface kind="contour" />` behind content (`grain`, `paper`, `blueprint`, `dots`, `contour`, `halftone`, `thermal`, `clouds`, `iridescent`), coloured from the palette; add `scrim` when text sits on it. A section can take one too: `"surface": "blueprint"`.
+- **A surface, not a flat page:** `<Surface kind="contour" />` behind content (`grain`, `paper`, `blueprint`, `dots`, `contour`, `halftone`, `thermal`, `clouds`, `iridescent`, `mesh`), coloured from the palette; add `scrim` when text sits on it. A section can take one too: `"surface": "blueprint"`.
 - **Phone:** rails become selects, grids use `md:`, nothing spills sideways.
 
 ## Catalog components (a quick answer or a quick look)

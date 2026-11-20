@@ -407,7 +407,8 @@
                           "halftone",
                           "thermal",
                           "clouds",
-                          "iridescent"
+                          "iridescent",
+                          "mesh"
                         ]
                       },
                       {
@@ -424,7 +425,8 @@
                               "halftone",
                               "thermal",
                               "clouds",
-                              "iridescent"
+                              "iridescent",
+                              "mesh"
                             ]
                           },
                           "seed": {
@@ -908,7 +910,8 @@
                           "halftone",
                           "thermal",
                           "clouds",
-                          "iridescent"
+                          "iridescent",
+                          "mesh"
                         ]
                       },
                       {
@@ -925,7 +928,8 @@
                               "halftone",
                               "thermal",
                               "clouds",
-                              "iridescent"
+                              "iridescent",
+                              "mesh"
                             ]
                           },
                           "seed": {

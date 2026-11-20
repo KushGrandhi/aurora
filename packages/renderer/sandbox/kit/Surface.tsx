@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from
 import { surfaceStyle, scrimStyle, type SurfaceKind } from "../../../spec/src/surfaces.ts";
 import type { Stage } from "../../../spec/src/stage.ts";
 import { onTheme, readToken } from "./tokens.ts";
+import { useFluid, useFluidCss } from "./fluid-parts.tsx";
 
 /** The colours a surface needs, read from aurora's tokens (they follow the view's palette and the theme). */
 function useStage(): Stage {
@@ -15,7 +16,7 @@ function useStage(): Stage {
 }
 
 export type SurfaceProps = {
-  /** grain, paper, blueprint, dots, contour, halftone, thermal, clouds, iridescent */
+  /** grain, paper, blueprint, dots, contour, halftone, thermal, clouds, iridescent, mesh */
   kind: SurfaceKind;
   seed?: number;
   scale?: number;
@@ -31,22 +32,29 @@ export type SurfaceProps = {
 /**
  * A procedural background (grain, paper, blueprint grid, contour lines…) in the view's colours. Static, so it costs
  * nothing per frame and looks the same in screenshots. Put it behind content; add `scrim` when text sits on it.
+ * `mesh` is the exception: its soft colour field drifts very slowly (a 60s compositor-only transform of an oversized
+ * layer, no repaint), and holds still under reduced motion.
  */
 export function Surface({ kind, seed, scale, strength, scrim, className, style, children }: SurfaceProps) {
   const stage = useStage();
   const css = useMemo(() => surfaceStyle(kind, stage, { seed, scale, strength }), [kind, stage, seed, scale, strength]);
-  const layer: CSSProperties = { position: "absolute", inset: 0, pointerEvents: "none", ...(css as CSSProperties), WebkitMaskImage: css.maskImage };
+  useFluidCss();
+  const { reduced } = useFluid();
+  const mesh = kind === "mesh";
+  const drift: CSSProperties = mesh ? { inset: "-20%", willChange: reduced ? undefined : "transform", animation: reduced ? "none" : "kit-mesh-drift 60s ease-in-out infinite alternate" } : {};
+  const layer: CSSProperties = { position: "absolute", inset: 0, pointerEvents: "none", ...(css as CSSProperties), WebkitMaskImage: css.maskImage, ...drift };
+  const meshAttr = mesh ? { "data-kit-mesh": "" } : {};
   const veil = scrim ? <div aria-hidden style={{ position: "absolute", inset: 0, pointerEvents: "none", backgroundImage: scrimStyle(stage, scrim) }} /> : null;
   if (children === undefined)
     return (
       <div aria-hidden data-surface={kind} data-scrim={scrim ?? undefined} className={className} style={{ position: "absolute", inset: 0, overflow: "hidden", pointerEvents: "none", zIndex: 0, ...style }}>
-        <div style={layer} />
+        <div style={layer} {...meshAttr} />
         {veil}
       </div>
     );
   return (
     <div data-surface={kind} data-scrim={scrim ?? undefined} className={className} style={{ position: "relative", isolation: "isolate", overflow: "hidden", ...style }}>
-      <div aria-hidden style={{ ...layer, zIndex: -1 }} />
+      <div aria-hidden style={{ ...layer, zIndex: -1 }} {...meshAttr} />
       {veil && <div aria-hidden style={{ position: "absolute", inset: 0, zIndex: -1, pointerEvents: "none", backgroundImage: scrimStyle(stage, scrim!) }} />}
       {children}
     </div>

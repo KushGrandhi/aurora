@@ -102,6 +102,12 @@ test("kit reference documents every kit export", () => {
   for (const name of ["Scene", "Metal", "Glass", "Glow", "Paint", "useToken", "Label", "Stage", "Panel", "Stat", "useClock", "ControlBar", "Scrubber", "Grab", "useFocus", "useStory", "useParam", "useScroll", "span", "useScrub", "useScrollStep", "Reveal", "Stagger", "PhaseDial", "Legend"]) expect(md).toContain(`\`${name}\``);
 });
 
+test("kit reference documents the Fluid elements and the mesh surface", () => {
+  const md = files["references/kit.md"];
+  for (const name of ["Display", "Segmented", "Toggle", "Sheet", "Counter", "Card"]) expect(md).toContain(`\`${name}\``);
+  expect(md).toContain("`mesh`");
+});
+
 test("the mechanism example is a guided story: a pinned kit scene driven by steps, in the subject's colours", () => {
   const md = files["examples/mechanism.md"];
   expect(md).toContain('from "aurora/kit"');

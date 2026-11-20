@@ -16,3 +16,5 @@ export { Bars, Picker, SearchTable, Tabs, fmt, type BarsProps, type PickerItem, 
 export { SPRINGS, project, rubberband, relativeVelocity, nearest } from "./fluid.ts";
 export { Draggable, Press, Materialize, Pane, useFluid } from "./fluid-parts.tsx";
 export { useStepped, Boil, Grain } from "./effects.tsx";
+export { Display } from "./type.tsx";
+export { Segmented, Toggle, Sheet, Counter, Card } from "./controls-fluid.tsx";

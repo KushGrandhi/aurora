@@ -31,3 +31,17 @@ test("contours are deterministic per seed and small enough to draw at render tim
   expect(p.length).toBeGreaterThan(1000);
   expect(p.length).toBeLessThan(200_000);
 });
+
+test("mesh is a soft multi-stop colour field from the palette (accent and series) over the page, in both stages", async () => {
+  const { SURFACES: kinds } = await import("../src/index.ts");
+  expect(kinds).toContain("mesh");
+  for (const mode of ["light", "dark"] as const) {
+    const st = resolveStage(mode, { accent: "#0071e3", series: ["#0071e3", "#8e5cf7", "#2fbf8f"] });
+    const css = surfaceStyle("mesh" as never, st);
+    const stops = css.backgroundImage.match(/radial-gradient/g) ?? [];
+    expect(stops.length, mode).toBeGreaterThanOrEqual(3);
+    expect(css.backgroundImage).toContain(`rgba(${rgbOf(st.accent).join(", ")}`);
+    expect(css.backgroundImage).toContain(`rgba(${rgbOf(st.series[1]).join(", ")}`);
+    expect(css.backgroundColor).toBe(st.page);
+  }
+});

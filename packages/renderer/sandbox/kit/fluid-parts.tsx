@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, type AnimationPlaybackControls } from "motion/react";
 import { SPRINGS, nearest, physical, project, relativeVelocity, rubberband } from "./fluid.ts";
 
@@ -87,10 +87,12 @@ export function Draggable({ axis = "x", snaps, bounds, onSettle, children }: { a
   );
 }
 
-/** Gives immediate feedback on press: shrinks to `scale` the moment the pointer goes down, on a snappy spring. */
-export function Press({ children, scale = 0.97 }: { children: ReactNode; scale?: number }) {
+/** Gives immediate feedback on press: shrinks to `scale` the moment the pointer goes down, on a snappy spring. `block` fills the width instead of hugging its content. */
+export function Press({ children, scale = 0.97, block = false }: { children: ReactNode; scale?: number; block?: boolean }) {
   const { spring } = useFluid();
-  return <motion.div style={{ width: "fit-content" }} whileTap={{ scale }} transition={spring("snappy")}>{children}</motion.div>;
+  // tabIndex -1: motion makes a press target keyboard-focusable unless it has a tabindex, which would put a second,
+  // invisible tab stop around the button or card inside
+  return <motion.div tabIndex={-1} style={{ width: block ? undefined : "fit-content", outline: "none" }} whileTap={{ scale }} transition={spring("snappy")}>{children}</motion.div>;
 }
 
 /** Brings content in and out along the same path: fading, growing from 0.96 and sharpening from an 8px blur. */
@@ -105,7 +107,41 @@ export function Materialize({ show, children }: { show: boolean; children: React
   );
 }
 
-const BLUR = { thin: 12, regular: 24, thick: 40 } as const;
+// Thicker material for bigger surfaces: more blur, a denser tint (Apple's thin / regular / thick).
+const MATERIAL = {
+  thin: { blur: "blur(12px)", tint: 55 },
+  regular: { blur: "blur(20px) saturate(180%)", tint: 65 },
+  thick: { blur: "blur(30px) saturate(180%)", tint: 78 },
+} as const;
+
+/**
+ * Shared CSS for the Fluid parts, added to the design's document once: the light-catching top edge, card shadows, the
+ * keyboard focus ring and the type scale. In the `components` layer so a design's own Tailwind utilities still win.
+ */
+const FLUID_CSS = `@layer components {
+:root { --kit-edge: rgba(255,255,255,.4); --kit-card-shadow: 0 1px 2px rgba(0,0,0,.06), 0 8px 24px rgba(0,0,0,.08); --kit-lift-shadow: 0 2px 4px rgba(0,0,0,.06), 0 16px 40px rgba(0,0,0,.14); --kit-track: color-mix(in srgb, var(--ink) 7%, transparent); --kit-thumb: var(--raised); --kit-switch-off: color-mix(in srgb, var(--ink) 16%, transparent); }
+.dark { --kit-edge: rgba(255,255,255,.12); --kit-card-shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.45); --kit-lift-shadow: 0 2px 4px rgba(0,0,0,.4), 0 16px 40px rgba(0,0,0,.6); --kit-track: color-mix(in srgb, var(--ink) 12%, transparent); --kit-thumb: color-mix(in srgb, var(--ink) 22%, var(--surface)); --kit-switch-off: color-mix(in srgb, var(--ink) 24%, transparent); }
+.kit-focus:focus { outline: none; }
+.kit-focus:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.kit-d { margin: 0; font-optical-sizing: auto; }
+.kit-d-hero { font: 700 clamp(40px, 6vw + 16px, 80px)/1.05 var(--aurora-display); letter-spacing: -0.03em; color: var(--ink); text-wrap: balance; }
+.kit-d-title { font: 600 clamp(28px, 2vw + 20px, 34px)/1.12 var(--aurora-display); letter-spacing: -0.02em; color: var(--ink); text-wrap: balance; }
+.kit-d-headline { font: 600 22px/1.25 var(--aurora-display); letter-spacing: -0.01em; color: var(--ink); text-wrap: balance; }
+.kit-d-body { font: 400 17px/1.5 var(--aurora-body); letter-spacing: 0; color: var(--ink-2); text-wrap: pretty; }
+.kit-d-caption { font: 400 13px/1.35 var(--aurora-body); letter-spacing: 0.01em; color: var(--muted); }
+@keyframes kit-mesh-drift { 0% { transform: translate3d(-4%, -3%, 0) rotate(0deg) scale(1.05); } 50% { transform: translate3d(3%, 2%, 0) rotate(4deg) scale(1.12); } 100% { transform: translate3d(-2%, 4%, 0) rotate(-3deg) scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { [data-kit-mesh] { animation: none !important; } }
+}`;
+
+/** Adds the Fluid parts' shared CSS to the document (once). */
+export function useFluidCss() {
+  if (typeof document !== "undefined" && !document.getElementById("kit-fluid-css")) {
+    const el = document.createElement("style");
+    el.id = "kit-fluid-css";
+    el.textContent = FLUID_CSS;
+    document.head.appendChild(el);
+  }
+}
 
 function useReducedTransparency() {
   const q = "(prefers-reduced-transparency: reduce)";
@@ -120,11 +156,17 @@ function useReducedTransparency() {
   return on;
 }
 
-/** A translucent material: content behind it blurs through a tint of the surface colour. Solid when the reader asks for less transparency. */
-export function Pane({ level = "regular", className = "", children }: { level?: "thin" | "regular" | "thick"; className?: string; children: ReactNode }) {
+/**
+ * A translucent material: content behind it blurs through a tint of the surface colour, with a 1px bright top edge
+ * that catches the light (no grey border). Thicker levels for bigger surfaces. Solid when the reader asks for less
+ * transparency.
+ */
+export function Pane({ level = "regular", className = "", style, children }: { level?: "thin" | "regular" | "thick"; className?: string; style?: CSSProperties; children: ReactNode }) {
+  useFluidCss();
   const solid = useReducedTransparency();
-  const style = solid
+  const m = MATERIAL[level];
+  const base: CSSProperties = solid
     ? { background: "var(--raised)" }
-    : { background: "color-mix(in srgb, var(--surface) 70%, transparent)", backdropFilter: `blur(${BLUR[level]}px)`, WebkitBackdropFilter: `blur(${BLUR[level]}px)` };
-  return <div data-kit-pane={level} className={className} style={style}>{children}</div>;
+    : { background: `color-mix(in srgb, var(--surface) ${m.tint}%, transparent)`, backdropFilter: m.blur, WebkitBackdropFilter: m.blur };
+  return <div data-kit-pane={level} className={className} style={{ boxShadow: "inset 0 1px 0 var(--kit-edge, rgba(255,255,255,.4))", ...base, ...style }}>{children}</div>;
 }

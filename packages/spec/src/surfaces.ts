@@ -3,11 +3,12 @@
  * Pure functions, no DOM and no dependencies: each turns a kind and the view's stage into CSS for one layer, so the
  * screen (a section's background) and designs (kit `<Surface>`) draw the same thing. Colours come from the stage
  * (ink on page), so a surface follows the palette and stays visible in dark mode. Everything is static: nothing to
- * animate, so screenshots are stable and reduced motion needs nothing. Generated at draw time, never stored in a view.
+ * animate, so screenshots are stable and reduced motion needs nothing (kit `<Surface kind="mesh">` adds a slow drift
+ * of its own layer, off under reduced motion). Generated at draw time, never stored in a view.
  */
 import type { Stage } from "./stage.ts";
 
-export const SURFACES = ["grain", "paper", "blueprint", "dots", "contour", "halftone", "thermal", "clouds", "iridescent"] as const;
+export const SURFACES = ["grain", "paper", "blueprint", "dots", "contour", "halftone", "thermal", "clouds", "iridescent", "mesh"] as const;
 export type SurfaceKind = (typeof SURFACES)[number];
 
 export type SurfaceOptions = {
@@ -42,6 +43,7 @@ export const SURFACE_NOTES: Record<SurfaceKind, string> = {
   thermal: "soft blooms of the palette's colours: energy, heat, launches, hero moments",
   clouds: "soft drifting noise over a sky of the accent: open, calm, aspirational",
   iridescent: "blurred shimmering colour from the series: futuristic, product, premium",
+  mesh: "a soft, slow field of the accent and series colours over the page: calm product and tool pages (the Fluid look)",
 };
 
 const clamp = (n: number, a: number, b: number) => Math.max(a, Math.min(b, n));
@@ -176,6 +178,19 @@ export function surfaceStyle(kind: SurfaceKind, stage: Stage, o: SurfaceOptions 
       const sky = `linear-gradient(180deg, ${rgba(stage.accent, (dark ? 0.2 : 0.34) * k)} 0%, ${rgba(stage.accent, (dark ? 0.06 : 0.12) * k)} 55%, ${rgba(page, 0)} 95%)`;
       const puff = noise(dark ? ink : "#ffffff", (dark ? 0.1 : 0.9) * k, 0.005 / scale, 5, seed, 900);
       return { backgroundImage: `${puff}, ${sky}`, backgroundSize: `${s(900)}, cover`, backgroundRepeat: "repeat, no-repeat" };
+    }
+    case "mesh": {
+      // three or four very soft colour blobs (long radial falloff, no hard edge), pale on light, deep on dark
+      const al = (dark ? 0.3 : 0.26) * k;
+      const blob = (col: string, x: number, y: number, r: number, a: number) => `radial-gradient(${r}% ${Math.round(r * 1.15)}% at ${x}% ${y}%, ${rgba(col, a)} 0%, ${rgba(col, a * 0.45)} 38%, ${rgba(col, 0)} 72%)`;
+      const fourth = stage.series[0] && stage.series[0].toLowerCase() !== stage.accent.toLowerCase() ? stage.series[0] : stage.series[3] ?? stage.accent;
+      return {
+        backgroundColor: page,
+        backgroundImage: [blob(stage.accent, 18, 22, 62, al), blob(stage.series[1] ?? stage.accent, 84, 18, 56, al * 0.9), blob(stage.series[2] ?? stage.accent, 66, 86, 64, al * 0.85), blob(fourth, 8, 92, 48, al * 0.55)].join(", "),
+        backgroundRepeat: "no-repeat",
+        // dissolves into the page toward the bottom instead of ending on a hard edge
+        maskImage: "linear-gradient(180deg, #000 0%, #000 50%, transparent 80%)",
+      };
     }
     case "iridescent": {
       const cols = [...stage.series.slice(0, 4), stage.accent].map((c) => rgba(c, 0.5 * k));

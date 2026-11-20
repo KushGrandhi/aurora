@@ -56,6 +56,21 @@ Physical, interruptible motion for designs that are meant to be touched. None of
 | `Pane` | `<Pane level="regular" className="rounded-2xl p-4">…</Pane>`: a frosted material that blurs what is behind it. `level`: `thin`, `regular`, `thick`. Solid when the reader asks for less transparency. |
 | `useFluid` | `const { reduced, spring } = useFluid()`: `transition={spring("snappy")}` for your own `motion` elements; under reduced motion it is instant. Presets: `default`, `momentum`, `snappy`, `gentle` (also `SPRINGS`). |
 
+## Fluid elements (the default look)
+
+Apple-style pieces for tool, settings and product pages, built on the parts above. They respond on pointer-down, animate on springs from wherever they are, and bounce only when thrown. Calm by default: one accent for things you can press, material instead of boxes, and nothing moves unless someone touched it.
+
+| Export | Use |
+|---|---|
+| `Display` | `<Display size="hero">Sound, shaped around you.</Display>`: type with size-specific tracking and line height. `size`: `hero` (56–80px, −0.03em, h1), `title` (h2), `headline` (h3), `body` (17px), `caption` (13px, +0.01em); `as` overrides the tag; `className` overrides colour and spacing. Headings wrap balanced. Use it for every heading so big type never looks loose. |
+| `Segmented` | `<Segmented value={v} onChange={setV} options={[{ value: "day", label: "Day" }, …]} label="Range" />`: two to five choices; the raised thumb slides under the choice on a spring. Arrow keys move it. |
+| `Toggle` | `<Toggle label="Wi-Fi" on={on} onChange={setOn} />`: a full-width row with its label and a switch. Click, Space, or drag the knob (it follows the pointer). Stack them in a `Card` for a settings group. |
+| `Card` | `<Card className="p-6">…</Card>`: a rounded material card (blur, bright top edge, soft shadow, no border). With `onPress` it is a button: lifts on hover, gives on pointer-down, Enter or Space presses it. Don't nest other controls in a pressable card. |
+| `Counter` | `<Counter value={n} format={(n) => n + "%"} />`: digits roll to the new value, in tabular figures so the width holds. It takes the font and size around it. |
+| `Sheet` | `<Sheet open={open} onClose={() => setOpen(false)} detents={[0.5, 0.92]}>…</Sheet>`: a bottom sheet over the part of the design the reader can see. Rises from the bottom and leaves the same way; drag it by the top, flick it to a detent (fractions of the visible height), throw it down or press Esc to close. Focus is trapped inside and returns to the opener. Give the design room for it (about 500px tall or more). |
+
+`Surface kind="mesh"` is their background: a soft colour field from the accent and the second and third series colours, drifting slowly and fading into the page. Put it behind the opening, not behind every section.
+
 ## Texture and stepped time (optional)
 
 Shared effects for a hand-made or projected-film look. Use them when the style calls for it, not as decoration on every page.
@@ -108,4 +123,4 @@ For a page design that reads the view's queries (`examples/inspector.md`):
 | `SearchTable` | `<SearchTable rows={rows} columns={[{key: "name"}, {key: "score", format: "number"}]} onPick={(r) => setPick(r.id)} />`: search, sort, pick a row. |
 | `Tabs` | `<Tabs tabs={[{id, label}]} value={tab} onChange={setTab}>…</Tabs>`: switch views of the same thing. |
 | `fmt` | `fmt(0.42, "percent")`, `fmt(12500, "compact")`, `"integer"`, `"currency"`, `"ms"`. |
-| `Surface` | `<Surface kind="contour" scrim="left" />` fills its parent behind content; with children it is the container. Kinds: `grain`, `paper`, `blueprint`, `dots`, `contour`, `halftone`, `thermal`, `clouds`, `iridescent`. Use `scrim` wherever text sits on it. |
+| `Surface` | `<Surface kind="contour" scrim="left" />` fills its parent behind content; with children it is the container. Kinds: `grain`, `paper`, `blueprint`, `dots`, `contour`, `halftone`, `thermal`, `clouds`, `iridescent`, `mesh` (soft, slow, the Fluid default). Use `scrim` wherever text sits on it. |
