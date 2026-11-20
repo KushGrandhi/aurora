@@ -45,3 +45,18 @@ As a view: `density: "compact"` sections, a stable title (it is opened every day
 ## Example
 
 `examples/monitor.md` (cold rooms, the room over its limit first, each room against its own limit).
+
+## Skeleton
+
+Files `Body.tsx` (the layout) and `content.ts` (`export const CONTENT`: every word and number, as sample values). CONTENT's shape:
+
+```ts
+type Content = {
+  title: string;
+  unit: string;
+  allClear: string; // shown when nothing is over its limit
+  items: { name: string; value: number; limit: number; trend: number[] }[]; // over when value > limit
+};
+```
+
+Replace `content.ts` whole with `editFile` `{"path": "content.ts", "content": "export const CONTENT = {…};"}` matching this type; keep `Body.tsx` unless you want a different layout.

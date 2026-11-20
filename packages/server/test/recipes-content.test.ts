@@ -52,7 +52,8 @@ describe("built-in recipes", () => {
     for (const r of all) {
       expect(r.body.trimStart().startsWith(`# ${r.title}\n`), `${r.axis}/${r.name} title`).toBe(true);
       const h2 = [...r.body.matchAll(/^## (.+)$/gm)].map((m) => m[1].trim());
-      const want = r.axis === "look" && STARTERS.includes(r.name) ? [...HEADINGS, "Starter"] : HEADINGS;
+      const want = r.axis === "look" && STARTERS.includes(r.name) ? [...HEADINGS, "Starter"]
+        : r.axis === "form" && SKELETONS.includes(r.name) ? [...HEADINGS, "Skeleton"] : HEADINGS;
       expect(h2, `${r.axis}/${r.name} headings`).toEqual(want);
     }
   });
@@ -109,14 +110,14 @@ describe("starters and skeletons", () => {
     for (const n of STARTERS) {
       const f = get("look", n).files;
       const raw = f["view.json"];
-      for (const p of ["__ID__", "__TITLE__", "__SUMMARY__", "__FILE__", "__BODY__"]) expect(raw, `${n} ${p}`).toContain(p);
+      for (const p of ["__ID__", "__TITLE__", "__SUMMARY__", "__FILE__", "__BODY__", "__CONTENT__"]) expect(raw, `${n} ${p}`).toContain(p);
       const v = JSON.parse(raw);
       expect(v.id).toBe("__ID__");
       expect(v.palette?.page).toBeTruthy();
       expect(v.fonts?.display).toBeTruthy();
       expect(v.sections).toHaveLength(1);
       expect(v.sections[0].items).toHaveLength(1);
-      expect(v.sections[0].items[0].c).toMatchObject({ type: "design", display: "page", files: { "App.tsx": "__FILE__", "Body.tsx": "__BODY__" } });
+      expect(v.sections[0].items[0].c).toMatchObject({ type: "design", display: "page", files: { "App.tsx": "__FILE__", "Body.tsx": "__BODY__", "content.ts": "__CONTENT__" } });
       expect(f["App.tsx"]).toMatch(/import Body from "\.\/Body(\.tsx)?"/);
       expect(f["App.tsx"]).toContain("<Body />");
       expect(f["App.tsx"] + f["view.json"]).not.toMatch(/https?:\/\//);
@@ -130,7 +131,7 @@ describe("starters and skeletons", () => {
         const look = get("look", n);
         const v = JSON.parse(look.files["view.json"]);
         Object.assign(v, { id: "x", title: "T", summary: "S" });
-        v.sections[0].items[0].c.files = { "App.tsx": look.files["App.tsx"], "Body.tsx": get("form", s).files["Body.tsx"] };
+        v.sections[0].items[0].c.files = { "App.tsx": look.files["App.tsx"], "Body.tsx": get("form", s).files["Body.tsx"], "content.ts": get("form", s).files["content.ts"] };
         expect(ViewSchema.safeParse(v).success, `${n} + ${s}`).toBe(true);
       }
   });
@@ -162,7 +163,20 @@ describe("starters and skeletons", () => {
       // text on a filled accent must hold contrast in every look (some accents are light): text-page, never text-white
       expect(b, n).not.toMatch(/\btext-white\b/);
       const imports = [...b.matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
-      for (const i of imports) expect(["react", "aurora/kit", "motion/react", "lucide-react"], `${n} imports ${i}`).toContain(i);
+      for (const i of imports) expect(["react", "aurora/kit", "motion/react", "lucide-react", "./content"], `${n} imports ${i}`).toContain(i);
+      // the layout lives in Body.tsx, every word and number in content.ts
+      expect(b, n).toContain('import { CONTENT } from "./content";');
+      expect(b, n).not.toMatch(/const CONTENT\b/);
+      const c = get("form", n).files["content.ts"];
+      expect(c, n).toMatch(/^export const CONTENT = \{$/m);
+      expect(c, n).not.toMatch(/^import /m);
+      // the recipe's Skeleton section gives CONTENT's shape: every top-level key, and no sample values
+      const sk = get("form", n).body.split("## Skeleton")[1] ?? "";
+      const keys = [...c.matchAll(/^  (\w+):/gm)].map((m) => m[1]);
+      expect(keys.length, n).toBeGreaterThan(2);
+      for (const k of keys) expect(sk, `${n} ${k}`).toMatch(new RegExp(`^  ${k}:`, "m"));
+      expect(sk, n).toContain('{"path": "content.ts"');
+      expect(sk, n).toContain("keep `Body.tsx` unless you want a different layout");
     }
   });
 });

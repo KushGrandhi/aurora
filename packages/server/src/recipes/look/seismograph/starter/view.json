@@ -26,7 +26,8 @@
             "display": "page",
             "files": {
               "App.tsx": "__FILE__",
-              "Body.tsx": "__BODY__"
+              "Body.tsx": "__BODY__",
+              "content.ts": "__CONTENT__"
             }
           }
         }

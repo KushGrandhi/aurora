@@ -43,3 +43,18 @@ The reader wants to **see how something works**: a process, an algorithm, a prot
 ## Example
 
 `examples/explainer.md` (one engine cylinder as a 2D drawing with play, step, speed, a stage switcher, a current-step card and readouts).
+
+## Skeleton
+
+Files `Body.tsx` (the layout) and `content.ts` (`export const CONTENT`: every word and number, as sample values). CONTENT's shape:
+
+```ts
+type Content = {
+  title: string;
+  intro: string;
+  stages: { name: string; text: string; temp: number }[]; // four, in order round one loop
+  readout: { label: string; unit: string }; // what temp measures
+};
+```
+
+Replace `content.ts` whole with `editFile` `{"path": "content.ts", "content": "export const CONTENT = {…};"}` matching this type; keep `Body.tsx` unless you want a different layout.

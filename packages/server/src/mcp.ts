@@ -9,7 +9,7 @@ import { PatchOpSchema, ViewSchema } from "@aurora/spec";
 import { forServer, generateSkillFiles } from "./skill.ts";
 import { recipes, type Recipe } from "./recipes/load.ts";
 import { findRecipes, formatFind } from "./recipes/find.ts";
-import { buildStarterView } from "./recipes/start.ts";
+import { buildStarterView, formsWithSkeleton } from "./recipes/start.ts";
 
 /** The guide tool's name: prefixed, because "guide" alone collides with other servers' tools (Claude Docs has one). */
 export const GUIDE = "aurora_guide";
@@ -43,7 +43,7 @@ const recipeId = (r: Recipe) => `${r.axis}/${r.name}`;
 function recipeText(r: Recipe, hosted: boolean): string {
   const body = forServer(r.body, hosted).trimEnd();
   if (r.axis !== "look" || !r.files["view.json"]) return `${body}\n`;
-  return `${body}\n\nStarter: start({"look": "${r.name}", "viewId": "<id>", "title": "<title>", "form": "<a form with a skeleton; default explainer>"}) renders this look as a working page to build on.\n`;
+  return `${body}\n\nStarter: start({"look": "${r.name}", "viewId": "<id>", "title": "<title>", "form": "<one of ${formsWithSkeleton(recipes()).join(", ")}; default explainer>"}) renders this look as a working page to build on.\n`;
 }
 
 const INSTRUCTIONS = `aurora draws views (JSON) as designed, animated pages and gives each one a link.

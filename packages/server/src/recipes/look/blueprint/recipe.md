@@ -56,11 +56,11 @@ Something **built, assembled or engineered**: a bridge, a building, a circuit, a
 
 ## Starter
 
-Design item `page`, files `App.tsx` (the drafting sheet, grid and title block) and `Body.tsx` (the form's skeleton).
+Design item `page`, files `App.tsx` (the drafting sheet, grid and title block), `Body.tsx` (the form's layout) and `content.ts` (its words and numbers).
 
 - `App.tsx` anchor `const SHEET = { name: "General arrangement", number: "A-101", scale: "Not to scale", drawn: "Drafting office" };`: the title block (sheet name, number, scale); replace with your drawing's.
 - `App.tsx` anchor `const NOTE = "All dimensions in metres unless noted. Read with the schedule of parts.";`: the drafting note along the bottom edge.
 
-Each anchor is a whole line that occurs exactly once in `App.tsx`: use it as the `find` of an `editFile` edit and put your line in `replace`. `Body.tsx` is the form's skeleton filled with sample content you can't see: replace `Body.tsx` whole with `editFile` `{"content": "…"}`, a default-exported component laid out the way the form's recipe describes.
+Each anchor is a whole line that occurs exactly once in `App.tsx`: use it as the `find` of an `editFile` edit and put your line in `replace`. `Body.tsx` and `content.ts` come from the form's skeleton; the form's `## Skeleton` section (in `start`'s result, and in the form's recipe) gives the shape to fill `content.ts` with.
 
 The palette and fonts are on the view; change them with patch to fit the subject.

@@ -190,6 +190,9 @@ test("aurora_guide recipe opens one recipe; an unknown one lists them all", asyn
   expect(text(r)).not.toContain("Starter: start(");
   const bp = text(await guide(client, { recipe: "look/blueprint" }));
   expect(bp).toContain('Starter: start({"look": "blueprint"');
+  const skeletons = (await import("../src/recipes/load.ts")).recipes().filter((x) => x.axis === "form" && x.files["Body.tsx"]).map((x) => x.name);
+  expect(skeletons.length).toBe(5);
+  expect(bp).toContain(skeletons.join(", "));
   const bad = await guide(client, { recipe: "look/nope" });
   expect(bad.isError).toBe(true);
   expect(text(bad)).toContain("look/blueprint");
@@ -255,6 +258,7 @@ test("buildStarterView fills a look's starter with a form's skeleton", async () 
   const files = v.sections[0].items[0].c.files;
   expect(files["Body.tsx"]).toBe(all.find((x) => x.axis === "form" && x.name === "monitor")!.files["Body.tsx"]);
   expect(files["App.tsx"]).toBe(all.find((x) => x.axis === "look" && x.name === "blueprint")!.files["App.tsx"]);
+  expect(files["content.ts"]).toBe(all.find((x) => x.axis === "form" && x.name === "monitor")!.files["content.ts"]);
   expect(JSON.stringify(r.view)).not.toMatch(/__(ID|TITLE|SUMMARY|FILE|BODY)__/);
   expect(r.replace).toContain("Design item `page`");
   // form defaults to the explainer
@@ -296,7 +300,14 @@ test("every anchor in every starter's replace map occurs exactly once in the fil
         expect(item.c.files[a.file].split(a.find).length - 1, `${look}+${form} ${a.find}`).toBe(1);
       }
       for (const f of Object.keys(item.c.files)) expect(r.replace).toContain(`\`${f}\``);
-      expect(r.replace).toMatch(/replace `Body\.tsx` whole with `editFile`/);
+      const sk = all.find((x) => x.axis === "form" && x.name === form)!;
+      expect(item.c.files["Body.tsx"]).toBe(sk.files["Body.tsx"]);
+      expect(item.c.files["content.ts"]).toBe(sk.files["content.ts"]);
+      // the replace text carries the form's CONTENT type, never the files
+      const type = /```ts\n([\s\S]*?)```/.exec(sk.body.split("## Skeleton")[1])![1];
+      expect(r.replace).toContain(type);
+      expect(r.replace).not.toMatch(/replace `Body\.tsx` whole/);
+      expect(r.replace).not.toContain("export const CONTENT = {\n");
     }
 });
 
@@ -331,11 +342,31 @@ test("start renders a starter once, never echoes its files, and refuses an id th
     expect(t.length).toBeLessThan(2000);
     expect(t).not.toContain("const CONTENT = {\n");
     expect(t).not.toContain("import Body from");
+    expect(t).not.toContain("Freezer 1");
+    expect(t).toContain("allClear: string;");
     const again = await client.callTool({ name: "start", arguments: { viewId: "trip", title: "Other", look: "seismograph" } });
     expect(again.isError).toBe(true);
     expect(text(again)).toContain("a view with id trip already exists; pick a new id, or change it with patch");
     const st = JSON.parse(text(await client.callTool({ name: "status", arguments: { viewId: "trip" } })));
     expect(st.version).toBe(1);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("start, then patch editFile content.ts from the Skeleton type, gives version 2 with no errors", async () => {
+  const srv = await localServer();
+  try {
+    const client = await connectTo(srv.url);
+    const t = text(await client.callTool({ name: "start", arguments: { viewId: "mon", title: "Servers", look: "seismograph", form: "monitor" } }));
+    expect(t).toContain('{"path": "content.ts"');
+    const item = /Design item `([^`]+)`/.exec(t)![1];
+    const content = `export const CONTENT = {\n  title: "API servers",\n  unit: "ms",\n  allClear: "All servers fast",\n  items: [\n    { name: "eu-1", value: 140, limit: 200, trend: [120, 130, 140] },\n    { name: "us-2", value: 260, limit: 200, trend: [180, 220, 260] },\n  ],\n};\n`;
+    const p = await client.callTool({ name: "patch", arguments: { viewId: "mon", baseVersion: 1, ops: [{ op: "editFile", id: item, path: "content.ts", content }] } });
+    expect(p.isError).toBeFalsy();
+    const body = JSON.parse((p.content as { text: string }[])[0].text);
+    expect(body.version).toBe(2);
+    expect((body.problems ?? []).filter((x: { severity: string }) => x.severity === "error")).toEqual([]);
   } finally {
     await srv.close();
   }

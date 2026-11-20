@@ -1,1 +1,1 @@
-{ "extends": "../../tsconfig.base.json", "include": ["src", "test"], "exclude": ["src/skill/examples"] }
+{ "extends": "../../tsconfig.base.json", "include": ["src", "test"], "exclude": ["src/skill/examples", "src/recipes/*/*/starter", "src/recipes/*/*/skeleton"] }

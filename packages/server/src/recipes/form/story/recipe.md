@@ -50,3 +50,17 @@ Shapes to borrow: zoom, anatomy, journey, contrast, reveal, build.
 ## Example
 
 `examples/data-story.md` (a data story told with catalog components), `examples/cinematic.md` (a 3D scene behind the steps), `examples/blueprint.md` (a drawing that builds itself in a split story).
+
+## Skeleton
+
+Files `Body.tsx` (the layout) and `content.ts` (`export const CONTENT`: every word and number, as sample values). CONTENT's shape:
+
+```ts
+type Content = {
+  hook: { number: string; line: string };
+  beats: { title: string; text: string; value: number; label: string }[]; // value 0–1 sizes the visual
+  ending: { line: string; note: string };
+};
+```
+
+Replace `content.ts` whole with `editFile` `{"path": "content.ts", "content": "export const CONTENT = {…};"}` matching this type; keep `Body.tsx` unless you want a different layout.

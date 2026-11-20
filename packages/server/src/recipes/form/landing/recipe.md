@@ -48,3 +48,23 @@ That order is one possible argument, not a required one; a product story may be 
 ## Example
 
 `examples/landing.md` (a notes app: nav, hero with a token-built mockup, proof, features, how it works, pricing, FAQ, call to action, footer).
+
+## Skeleton
+
+Files `Body.tsx` (the layout) and `content.ts` (`export const CONTENT`: every word and number, as sample values). CONTENT's shape:
+
+```ts
+type Content = {
+  name: string;
+  promise: string;
+  sub: string;
+  action: string; // the button
+  proof: { value: string; label: string }[];
+  features: { title: string; text: string }[];
+  steps: string[];
+  faq: { q: string; a: string }[];
+  closing: string;
+};
+```
+
+Replace `content.ts` whole with `editFile` `{"path": "content.ts", "content": "export const CONTENT = {…};"}` matching this type; keep `Body.tsx` unless you want a different layout.

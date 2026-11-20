@@ -44,3 +44,20 @@ The reader's **own numbers decide the answer**: "what happens if", "how long unt
 ## Example
 
 `examples/tool.md` (solar payback: params in the sentence, results computed in SQL), `examples/water.md` (a picture-book tank filled by chunky steppers).
+
+## Skeleton
+
+Files `Body.tsx` (the layout) and `content.ts` (`export const CONTENT`: every word and number, as sample values). CONTENT's shape:
+
+```ts
+type Content = {
+  title: string;
+  intro: string;
+  // the formula in Body.tsx reads these ids: months = ceil((goal - saved) / monthly)
+  inputs: { id: "goal" | "saved" | "monthly"; label: string; unit: string; step: number; min: number; max: number; value: number }[];
+  result: { label: string; none: string };
+  assumption: string;
+};
+```
+
+Replace `content.ts` whole with `editFile` `{"path": "content.ts", "content": "export const CONTENT = {…};"}` matching this type; keep `Body.tsx` unless you want a different layout.
