@@ -453,3 +453,46 @@ export function useFluid(): { reduced: boolean; spring: (k?: keyof typeof SPRING
 
   Then restart opencode on anchor (`docker restart jarvis-engine`) and confirm aurora is connected.
 - [ ] **Step 5:** Report the live URLs to Kush and note that Plan B (the four new looks and the eval) is next.
+
+---
+
+### Task 11: Recipes first, freedom later (Kush, 2026-11-19)
+
+Kush: "small models will focus on first few sentences, that should be about recipes and using them. Big models use more context so the ability to make what you want should be placed later so they only pick when the task requires them to."
+
+Field evidence: in the Farq Hai side test, Haiku on the branch called `aurora_guide` first (as the instructions said) but never reached the late "Recipes (optional)" section, so it never used find/recipe/start.
+
+**Files:**
+- Modify: `packages/server/src/mcp.ts` (INSTRUCTIONS, `aurora_guide` input and default answer, DIGEST)
+- Modify: `packages/server/src/skill/guide.md` (opening and step 1; the freedom sentence moves to the later Recipes section)
+- Modify: `packages/server/src/recipes/find.ts` (a compact `formatPicks` for the top block)
+- Modify: `docs/superpowers/specs/2026-11-19-recipes-design.md` (Decided: placement)
+- Test: `packages/server/test/mcp.test.ts`, `packages/server/test/skill.test.ts`, `packages/server/test/recipes-find.test.ts`
+
+**Interfaces:**
+- `aurora_guide` input gains `need?: string`. `need` may be combined with nothing else. `file`, `find` and `recipe` keep their meaning, and a call with no arguments returns exactly today's default answer.
+- `aurora_guide({need})` returns, in this order:
+  1. a **top block** under 1,500 characters: the best pick per axis from `findRecipes(recipes(), need, 1)` as `` `axis/name` — title: why ``, followed by the exact next call. If the picked look has a starter and the picked form has a skeleton, that call is `start({…})` with look and form filled in. Otherwise it is `aurora_guide({"recipe": "look/<name>"})`;
+  2. the main guide, as today.
+- A no-match axis falls back to `DEFAULTS` and says so. Compact form: no "Also on this axis" lists. The whole answer stays under 20,000 characters.
+- `formatPicks(need: string, picks: Record<Axis, Pick[]>, all: Recipe[]): string` lives in find.ts.
+
+**Placement (the point of this task):**
+- **INSTRUCTIONS: the first sentences are about recipes.** The opening line says what aurora is, then: call `aurora_guide` with `need` set to what you are making, and it hands you a recipe (form, look, motion) and usually a `start` call that renders a working page to edit. The existing method lines follow. The last line says: if the task needs something no recipe fits, build your own page with render; the guide's method explains how.
+- **DIGEST** (the start of render's description) opens by pointing at `aurora_guide({need})` for a recipe and a starter. `render`'s input schema doesn't change.
+- **guide.md:** right after the one-paragraph intro and before "The loop", add a short `## Start from a recipe` section of 3–4 lines on `need`, `start` and editing `content.ts`. Step 1 of the loop says the recipe's form and look are the default choice. The "build from scratch whenever you have a better idea" sentence moves to the later `## Recipes (optional)` section, renamed `## Building your own`, together with `find` and `recipe` for browsing.
+- **Nothing is forced:** no check or error requires a recipe. A model can ignore the top block, and the no-argument call is unchanged.
+
+- [ ] **Step 1: Write the failing tests.**
+  - INSTRUCTIONS: its first two sentences contain `need` and `start`, and its last line contains "build your own".
+  - `aurora_guide({need: "ukulele riff trainer"})` starts with the top block. The block contains one pick per axis and a `start(` or `aurora_guide({"recipe"` call, and is under 1,500 characters. The whole answer is under 20,000 characters on both servers.
+  - `aurora_guide({})` is byte-identical to the answer before this task. Snapshot it before changing code.
+  - `need` combined with `file` gives `isError`.
+  - guide.md: `## Start from a recipe` comes before `## The loop`, and the freedom sentence appears only after it.
+  - The hosted forbid list passes.
+  - The SKILL.md word cap stays at 2,500. Trim elsewhere if needed.
+  - The render input-schema snapshot is unchanged.
+- [ ] **Step 2: Run the tests and confirm they fail.**
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** `npm test` and `tsc -p packages/server --noEmit`, and confirm both pass.
+- [ ] **Step 5: Commit** with `feat(mcp): recipes first in instructions and guide; aurora_guide({need}) suggests a recipe and a start call`.
