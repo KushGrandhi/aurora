@@ -12,7 +12,7 @@ This file is the whole method. The files under `references/` and `examples/` hol
 
 ## The loop
 
-Follow these steps in order, every time.
+Follow these steps in order (after `start`, from step 4), every time.
 
 1. **Choose the form, then its look.** The recipe's form and look are the default choice. To choose yourself, ask what the reader will do with this (`references/forms.md`): get an answer, understand a finding, watch, explore, compare, try what-ifs, look things up, be persuaded. For a story or an explainer, outline it with `references/story.md`. Then decide its look with `references/design-language.md`. Never default to the look of the last view or the example.
 2. **Build it as a page.** Beyond a one-number answer, the view is one whole-page `design` that reads your queries and owns its layout, type, surface and interactions (**Build a page** below).
@@ -83,7 +83,7 @@ Before using a component for the first time, read its fields and example in `ref
 
 - Every id (view, section, item, query, dataset) matches `^[A-Za-z_]\w*$` and is unique in the view. Patches find things by id, so keep ids stable.
 - The screen reads like an article: the view `title` and `summary` are the page headline (on a hero they sit on the stage), and each section `title` is a large heading. Write headlines that say the point ("East leads, barely"), not labels ("Data").
-- **Everything is linked.** Pointing at a value anywhere (a bar, a row, a part in a design) lights it up in every item. Use the same names across items and in prose.
+- **Everything is linked.** Pointing at a value anywhere (a bar, a row, a part in a design) lights it up in every item. Use the same names across items (the chart's category, the table's column, the design's part) and in prose.
 - `fonts` (optional): `{"display": "Fraunces", "body": "Inter", "mono": "JetBrains Mono"}`, any Google Fonts families by exact name, for the headline and headings, the prose and the code, on the screen and in designs. Choose them with the look (`references/design-language.md`).
 - `palette` (optional): `{"page": "#hex", "ink": "#hex", "accent": "#hex", "series": ["#hex", …]}` sets the whole stage from its subject (`page` background, `ink` text); everything follows it. See `references/design-language.md`.
 - `immersive: true` (view) makes one designed page: full-screen opening, edge-to-edge sections. Sections can then take `height: "screen"`, `background` (`page`, `surface`, `ink`, `accent`) and `layout: "reel"` (panels sliding sideways); see `references/story.md`.
@@ -133,7 +133,7 @@ Each view gets its own look; the full method is in `references/design-language.m
 
 Every result carries `problems`: `{itemId?, severity, message, hint?}`.
 - `error`: the item failed. Read the message (design errors include `file:line:col`), fix it with `editFile`, `update` or `replace`, and check `status` again.
-- `warning`: it rendered, but something needs attention: a missing media file, or a design check (`design: text overflows…`, `design: the drawing is flat…`, `design: a 3D scene is shown in a card…`). Fix design warnings the way the message says.
+- `warning`: it rendered, but something needs attention: a missing media file, or a design check (`design: text overflows…`; all listed in `references/design-canvas.md`). Fix it the way the message says.
 
 ## Building your own
 

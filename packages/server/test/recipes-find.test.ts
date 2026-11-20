@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { DEFAULTS, findRecipes, formatFind, formatPicks } from "../src/recipes/find.ts";
+import { DEFAULTS, findRecipes, formatFind, formatPicks, LOOP_STEP_AFTER_START, stem } from "../src/recipes/find.ts";
 import type { Axis } from "../src/recipes/load.ts";
 import { FIXTURES as all } from "./fixtures/recipe-fixtures.ts";
 import { recipes } from "../src/recipes/load.ts";
@@ -177,15 +177,63 @@ describe("formatPicks (the compact top block for aurora_guide({need}))", () => {
     expect(out).toContain('aurora_guide({"recipe": "look/blueprint"})');
     expect(out).not.toContain("start(");
   });
-  test("an axis with no match falls back to its default and says so", () => {
-    const need = "zzqx";
+  test("an axis with no match falls back to its default and says so; nothing matched opens with placeholders", () => {
+    for (const need of ["zzqx", "ukulele riff trainer for a song"]) {
+      const out = formatPicks(need, findRecipes(real, need, 1), real);
+      for (const axis of ["form", "look", "motion"] as const) expect(out).toContain(`\`${axis}/${DEFAULTS[axis]}\``);
+      expect(out.match(/default; nothing matched/g)?.length).toBe(3);
+      expect(out.split("\n")[0]).toContain("Nothing matched; these are placeholders.");
+    }
+  });
+  test("an unmatched look never gets a start call or a recipe call in a concrete look", () => {
+    for (const need of ["zzqx", "ukulele riff trainer for a song"]) {
+      const out = formatPicks(need, findRecipes(real, need, 1), real);
+      expect(out).not.toMatch(/start\(\{"look": "[a-z]/);
+      expect(out).not.toContain('aurora_guide({"recipe": "look/');
+      expect(out).toContain("No look matched this subject");
+      expect(out).toContain("references/design-language.md");
+      expect(out).toContain('aurora_guide({"find"');
+    }
+  });
+  test("a form-only match with a skeleton offers start with a look you choose, not the default look's recipe", () => {
+    const need = "a daily status board for my team";
+    const picks = findRecipes(real, need, 1);
+    expect(picks.form[0].recipe.name).toBe("monitor");
+    expect(picks.look[0].score).toBe(0);
+    const out = formatPicks(need, picks, real);
+    expect(out).toContain('start({"look": "<a look you choose>", "form": "monitor"');
+    expect(out).toContain("(blueprint, editorial-paper, seismograph)");
+    expect(out).not.toContain('aurora_guide({"recipe": "look/');
+    expect(out.split("\n")[0]).not.toContain("placeholders");
+  });
+  test("a dashboard of server errors this week still gets start(seismograph, monitor)", () => {
+    const need = "dashboard of server errors this week";
     const out = formatPicks(need, findRecipes(real, need, 1), real);
-    for (const axis of ["form", "look", "motion"] as const) expect(out).toContain(`\`${axis}/${DEFAULTS[axis]}\``);
-    expect(out.match(/default; nothing matched/g)?.length).toBe(3);
+    expect(out).toContain('start({"look": "seismograph", "form": "monitor"');
+  });
+  test("the loop step named after start is the loop's add-with-patch step, in find.ts and the guide alike", async () => {
+    const { generateSkillFiles } = await import("../src/skill.ts");
+    const skill = generateSkillFiles()["SKILL.md"];
+    const loop = skill.slice(skill.indexOf("## The loop"));
+    expect(loop).toMatch(new RegExp(`^${LOOP_STEP_AFTER_START}\\. \\*\\*Add\\*\\* the remaining items with \`patch\``, "m"));
+    const start = skill.slice(skill.indexOf("## Start from a recipe"), skill.indexOf("## The loop"));
+    expect(start).toContain(`from step ${LOOP_STEP_AFTER_START} of the loop`);
+    expect(loop).toContain(`in order (after \`start\`, from step ${LOOP_STEP_AFTER_START})`);
+    const need = "dashboard of server errors this week";
+    expect(formatPicks(need, findRecipes(real, need, 1), real)).toContain(`from step ${LOOP_STEP_AFTER_START} of the loop`);
   });
   test("under 1,500 characters for a huge need and long pack titles", () => {
     const need = Array.from({ length: 400 }, (_, i) => `word${i} technical drawing scroll kids`).join(" ");
     const big = real.map((r) => ({ ...r, title: r.title + " very long title".repeat(30) }));
     expect(formatPicks(need, findRecipes(big, need, 1), big).length).toBeLessThan(1500);
+  });
+});
+
+describe("what if and save/saving/savings", () => {
+  test("save, saving, savings and saved stem alike", () => {
+    expect(new Set(["save", "saving", "savings", "saved"].map(stem)).size).toBe(1);
+  });
+  test('"what if I save 500 a month" picks form/what-if first', () => {
+    expect(findRecipes(recipes(), "what if I save 500 a month", 1).form[0].recipe.name).toBe("what-if");
   });
 });

@@ -199,9 +199,9 @@ test("aurora_guide({need}) leads with a short top block of picks and the next ca
     expect(t.endsWith(main)).toBe(true);
     const top = t.slice(0, t.length - main.length);
     expect(top.length).toBeLessThan(1500);
-    expect(t.startsWith("Recipes for: ukulele riff trainer")).toBe(true);
+    expect(t).toMatch(/^(Nothing matched; these are placeholders\. )?Recipes for: ukulele riff trainer/);
     for (const axis of ["form", "look", "motion"]) expect(top.match(new RegExp(`^- \`${axis}/`, "gm"))?.length).toBe(1);
-    expect(top).toMatch(/start\(|aurora_guide\(\{"recipe"/);
+    expect(top).toMatch(/start\(|aurora_guide\(\{"(recipe|find)"/);
     expect(top).not.toContain("Also on this axis");
     expect(t.length).toBeLessThan(20_000);
     if (hosted) for (const bad of FORBID) expect(top).not.toMatch(bad);

@@ -12,22 +12,30 @@ const STOP = new Set(
   "a an and the of to in on for with by is are be it i my me we our you your what which how about as at or from this that these those over do does would if into so up out see own use show page".split(" "),
 );
 
-/** A fixed light suffix stemmer: ies, plural es/s, ing, ed, ly. Applied to the query and the documents alike. */
+/**
+ * A fixed light suffix stemmer: ies, plural es/s, ing, ed, ly, then a final silent e (so save, saving, savings and
+ * saved meet). Applied to the query and the documents alike.
+ */
 export function stem(w: string): string {
   if (w.length <= 3) return w;
   if (w.endsWith("ies") && w.length > 4) return w.slice(0, -3) + "y";
   if (/(?:ss|x|z|ch|sh)es$/.test(w)) return w.slice(0, -2);
   if (w.endsWith("s") && !w.endsWith("ss")) w = w.slice(0, -1);
-  for (const suf of ["ing", "ed", "ly"]) if (w.endsWith(suf) && w.length - suf.length >= 3) return w.slice(0, -suf.length);
+  for (const suf of ["ing", "ed", "ly"]) if (w.endsWith(suf) && w.length - suf.length >= 3) { w = w.slice(0, -suf.length); break; }
+  if (w.length > 3 && w.endsWith("e") && !w.endsWith("ee")) w = w.slice(0, -1);
   return w;
 }
 /**
  * "landing" names the landing-page form only beside "page", "homepage" or "site": that pair is joined into one
  * token ("landingpage") in the query and the documents alike, and a bare "landing" (a moon landing) is not indexed.
+ * "what if" (two stop words apart) is joined into "whatif" the same way.
  */
 const LANDING_PAIR = /\blanding[\s-]+(?:pages?|homepages?|sites?|websites?)\b/g;
+const WHAT_IF = /\bwhat[\s-]+if\b/g;
+const JOINED: Record<string, string> = { [stem("landingpage")]: "landing page", whatif: "what if" };
 const words = (s: string): string[] =>
-  (s.toLowerCase().replace(LANDING_PAIR, "landingpage").match(/[a-z0-9]+/g) ?? []).filter((w) => w !== "landing" && !STOP.has(w));
+  (s.toLowerCase().replace(LANDING_PAIR, "landingpage").replace(WHAT_IF, "whatif").match(/[a-z0-9]+/g) ?? [])
+    .filter((w) => w !== "landing" && !STOP.has(w));
 const tokens = (s: string): string[] => words(s).map(stem);
 const docTokens = (r: Recipe): string[] => [
   ...tokens(r.name.replace(/-/g, " ")), ...tokens(r.title), ...tokens(r.when),
@@ -64,7 +72,7 @@ export function findRecipes(all: Recipe[], need: string, k = 3): Record<Axis, Pi
     const list = all.filter((r) => r.axis === axis);
     const ranked = rankAxis(list, query).filter((x) => x.score > 0).slice(0, Math.max(1, k));
     if (ranked.length) {
-      out[axis] = ranked.map((x) => ({ recipe: x.recipe, score: x.score, why: `matched ${x.hits.map((h) => (h === "landingpage" ? "landing page" : h)).join(", ")}` }));
+      out[axis] = ranked.map((x) => ({ recipe: x.recipe, score: x.score, why: `matched ${x.hits.map((h) => JOINED[h] ?? h).join(", ")}` }));
     } else {
       const d = list.find((r) => r.name === DEFAULTS[axis]) ?? list[0];
       out[axis] = d ? [{ recipe: d, score: 0, why: "a safe default; nothing matched" }] : [];
@@ -101,23 +109,37 @@ export function formatFind(need: string, picks: Record<Axis, Pick[]>, all: Recip
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
+/** The loop step a page made by `start` carries on from (render is done; add with patch). The guide says the same; a test ties them. */
+export const LOOP_STEP_AFTER_START = 4;
+
 /**
  * The compact top block of aurora_guide({need}): the best pick per axis (an unmatched axis shows its default and says
- * so), then the next call. That is `start` with the picked look and form when the look has a starter and the form a
- * skeleton; otherwise the recipe call for the picked look. No "Also on this axis" lists; under 1,500 characters.
+ * so), then the next call. `start` names a concrete look only when the look matched and has a starter and the form
+ * has a skeleton; an unmatched look is never filled in for the model (that would make one look the template for
+ * everything). No "Also on this axis" lists; under 1,500 characters.
  */
 export function formatPicks(need: string, picks: Record<Axis, Pick[]>, all: Recipe[]): string {
-  const lines = [`Recipes for: ${clip(need.trim().replace(/\s+/g, " "), 120) || "(no requirement given)"}`];
+  const clean = clip(need.trim().replace(/\s+/g, " "), 120);
+  const none = AXES.every((a) => (picks[a]?.[0]?.score ?? 0) === 0);
+  const lines = [`${none ? "Nothing matched; these are placeholders. " : ""}Recipes for: ${clean || "(no requirement given)"}`];
   for (const axis of AXES) {
     const p = picks[axis]?.[0];
     if (p) lines.push(`- \`${id(p.recipe)}\` — ${clip(p.recipe.title, 60)}: ${clip(p.why, 120)}`);
   }
-  const look = picks.look?.[0]?.recipe;
-  const form = picks.form?.[0]?.recipe;
-  if (look && form && hasStarter(look) && all.some((r) => r.axis === "form" && r.name === form.name && r.files["Body.tsx"])) {
-    lines.push("", `Next: start({"look": "${look.name}", "form": "${form.name}", "viewId": "<id>", "title": "<title>"}) renders a working page in this look and form. Then change its words and data in content.ts with patch (editFile), and carry on from step 4 of the loop below.`);
-  } else if (look) {
-    lines.push("", `Next: aurora_guide({"recipe": "${id(look)}"}) explains this look; build the page in it with render, following the loop below.`);
+  const look = picks.look?.[0];
+  const form = picks.form?.[0];
+  const skeleton = !!form && all.some((r) => r.axis === "form" && r.name === form.recipe.name && r.files["Body.tsx"]);
+  const after = `Then change its words and data in content.ts with patch (editFile), and carry on from step ${LOOP_STEP_AFTER_START} of the loop below.`;
+  const startOf = (lk: string, fm: string) => `start({"look": "${lk}", "form": "${fm}", "viewId": "<id>", "title": "<title>"})`;
+  lines.push("");
+  if (look && look.score > 0) {
+    if (skeleton && hasStarter(look.recipe)) lines.push(`Next: ${startOf(look.recipe.name, form!.recipe.name)} renders a working page in this look and form. ${after}`);
+    else lines.push(`Next: aurora_guide({"recipe": "${id(look.recipe)}"}) explains this look; build the page in it with render, following the loop below.`);
+  } else {
+    const find = `aurora_guide({"find": "${clip(clean.replace(/["\\]/g, ""), 60) || "<what you are making>"}"})`;
+    lines.push(`No look matched this subject: choose one from the subject (references/design-language.md), or see every look with ${find}.`);
+    if (form && form.score > 0 && skeleton)
+      lines.push(`With a look that has a starter (${all.filter(hasStarter).map((r) => r.name).join(", ")}): ${startOf("<a look you choose>", form.recipe.name)} renders a working page in this form. ${after}`);
   }
   lines.push("These are suggestions, not rules: if the task needs something they don't fit, build your own (the guide below explains how).");
   return lines.join("\n");
