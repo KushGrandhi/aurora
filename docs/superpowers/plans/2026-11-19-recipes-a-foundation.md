@@ -115,6 +115,8 @@ export function recipes(): Recipe[];   // cached loadRecipes({ packDir: process.
 export const BUILTIN_DIR: string;      // new URL("./", import.meta.url) of src/recipes
 ```
 
+**Task 1 verdict (approved with changes, see `2026-11-19-recipes-a-reviews.md` (c)):** strip a BOM, turn CRLF into LF and allow trailing spaces on `---`; strip matching quotes; accept `[a, b]`. Warn and skip on indented or continuation lines, `- ` lines, a `>`/`|` value, duplicate keys and lines with no colon. Warn (don't skip) on unknown keys, naming the nearest known key, and on `pairs`/`avoid`/`kit` names that don't resolve. One test per case in the review's table.
+
 **Front matter:** the text between the leading `---` lines, one `key: value` per line. List keys are `tags`, `pairs`, `avoid` and `kit`, comma-separated. `title` and `when` are required. Unknown keys are ignored.
 
 **Files:** a look's starter goes in `starter/`, a form's skeleton goes in `skeleton/`. Every file in that folder is read. A look starter must contain `App.tsx` and `view.json`. A form skeleton must contain `Body.tsx`.
@@ -149,6 +151,8 @@ export function findRecipes(all: Recipe[], need: string, k?: number): Record<Axi
 export function formatFind(need: string, picks: Record<Axis, Pick[]>, all: Recipe[]): string; // markdown the guide returns
 export const DEFAULTS: Record<Axis, string>; // used when nothing matches: { form: "explainer", look: "editorial-paper", motion: "fluid" }
 ```
+
+**Task 1 verdict (approved with changes, see reviews (a)); this overrides the ranking bullets below where they differ:** index `name` (split on `-`) as well, apply a fixed light suffix stemmer (s/es/ies/ing/ed/ly) to the query and the documents, and compute idf per axis. `formatFind` always ends each axis with `Also on this axis:` and every other recipe's `axis/name (tags)`. An all-zero axis says "nothing matched; pick from the list" rather than presenting the default as a match. Raise the length bound to 10,000 characters. A hit in the 10-pair table needs a non-zero score. Add the review's 15 held-out needs as a test: each expected name appears in the top 3 or in the axis list.
 
 **Ranking (default; follow the Task 1 verdict):**
 - BM25 (k1 1.2, b 0.75) over lower-cased word tokens of `title`, `when` and `tags`, with tags counted twice. Drop a small stop-word list.
@@ -302,6 +306,8 @@ It names the kit parts from Tasks 4 and 8, and ends with the licence line.
 export function buildStarterView(all: Recipe[], a: { viewId: string; title: string; summary?: string; look: string; form?: string }):
   { view: unknown; replace: string } | { error: string };   // form default "explainer"; replace = the look's "## Starter" section
 ```
+
+**Task 1 verdict (approved with changes, see reviews (b)):** `start`'s result never contains starter file text (under 2,000 characters). The replace map gives the design item id, file paths and verbatim anchors, each occurring exactly once in the built files (tested for every starter), plus an end-to-end `start` → `patch editFile` on an anchor → version 2. It proceeds only on a 404 from the existence check, and any other error is returned with no POST; prefer an atomic `ifAbsent` create on the server. Starters use inline data only, and `start` is tested on hosted for every starter.
 
 - **`aurora_guide` input:** `{ file?: enum(GUIDE_PATHS), find?: string, recipe?: string }`. At most one of the three may be given; passing more than one is an error that says so.
   - `find` returns `formatFind(...)` passed through `forServer`.
