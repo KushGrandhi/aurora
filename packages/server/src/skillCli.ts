@@ -22,9 +22,17 @@ export async function writeSkill(argv: string[], env: NodeJS.ProcessEnv = proces
     }
     files = ((await res.json()) as { files: Record<string, string> }).files;
   } else files = generateSkillFiles();
-  for (const [rel, text] of Object.entries(files)) {
-    const file = path.resolve(dir, rel);
-    if (path.relative(dir, file).startsWith("..")) throw new Error(`aurora skill: refusing to write outside ${dir}: ${rel}`);
+  const bad = (why: string) => new Error(`aurora skill: bad response from server: ${why}`);
+  if (!files || typeof files !== "object" || Array.isArray(files)) throw bad("files is not an object");
+  const planned: [string, string][] = [];
+  for (const [key, text] of Object.entries(files)) {
+    if (typeof text !== "string") throw bad(`${JSON.stringify(key)} is not text`);
+    const file = path.resolve(dir, key);
+    const rel = path.relative(dir, file);
+    if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) throw bad(`${JSON.stringify(key)} is outside the skill folder`);
+    planned.push([file, text]);
+  }
+  for (const [file, text] of planned) {
     await mkdir(path.dirname(file), { recursive: true });
     await writeFile(file, text);
   }

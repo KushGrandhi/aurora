@@ -339,3 +339,19 @@ test("aurora skill --from writes what /api/skill serves; a failing server leaves
   process.exitCode = 0;
   await expect(stat(out2)).rejects.toThrow();
 });
+
+test("aurora skill --from validates every file before writing any", async () => {
+  const { writeSkill } = await import("../src/skillCli.ts");
+  const { stat } = await import("node:fs/promises");
+  const http = await import("node:http");
+  for (const files of [{ "ok.md": "x", "../evil": "y" }, { "ok.md": "x", bad: null }, { "ok.md": "x", ".": "y" }, { "ok.md": "x", "": "y" }]) {
+    const fake = http.createServer((_q, s) => { s.setHeader("content-type", "application/json"); s.end(JSON.stringify({ files })); });
+    await new Promise<void>((r) => fake.listen(0, r));
+    const out = path.join(dir, "skill-" + Math.random().toString(36).slice(2));
+    try {
+      await expect(writeSkill(["--out", out, "--from", `http://127.0.0.1:${(fake.address() as { port: number }).port}`], {})).rejects.toThrow(/aurora skill/);
+    } finally { fake.close(); }
+    await expect(stat(out), JSON.stringify(files)).rejects.toThrow();
+    await expect(stat(path.join(dir, "evil"))).rejects.toThrow();
+  }
+});
