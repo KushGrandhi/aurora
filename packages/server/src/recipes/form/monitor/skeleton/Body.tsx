@@ -41,7 +41,7 @@ export default function Body() {
   return (
     <section className="mx-auto max-w-6xl px-5 py-8 font-body md:px-10">
       <h2 className="font-display text-2xl tracking-[-0.02em] text-ink">{CONTENT.title}</h2>
-      <p className={`mt-3 text-xl md:text-2xl ${alert ? "text-accent" : "text-good"}`} role="status">
+      <p className={`mt-3 text-xl md:text-2xl ${alert ? "text-bad" : "text-good"}`} role="status">
         {alert ? `${worst.name} is ${fmt(over(worst))}${CONTENT.unit} over its limit` : CONTENT.allClear}
       </p>
 
@@ -49,12 +49,12 @@ export default function Body() {
         {rows.map((r) => {
           const bad = over(r) > 0;
           return (
-            <div key={r.name} className={`bg-page p-4 ${bad ? "text-accent" : "text-muted"}`}>
+            <div key={r.name} className={`bg-page p-4 ${bad ? "text-bad" : "text-muted"}`}>
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-sm text-ink-2">{r.name}</span>
                 <span className="text-xs text-muted tabular-nums">limit {fmt(r.limit)}{CONTENT.unit}</span>
               </div>
-              <p className={`mt-1 font-display text-3xl tabular-nums ${bad ? "text-accent" : "text-ink"}`}>{fmt(r.value)}{CONTENT.unit}</p>
+              <p className={`mt-1 font-display text-3xl tabular-nums ${bad ? "text-bad" : "text-ink"}`}>{fmt(r.value)}{CONTENT.unit}</p>
               <Spark values={r.trend} limit={r.limit} />
             </div>
           );

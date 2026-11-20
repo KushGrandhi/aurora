@@ -30,7 +30,7 @@ function Stepper({ label, unit, value, step, min, max, set }: { label: string; u
       <span className="min-w-0 flex-1 text-ink-2">{label}</span>
       <Press><button type="button" aria-label={`less ${label}`} onClick={() => set(Math.max(min, value - step))} className={`${btn} bg-raised text-ink ring-hair`}>−</button></Press>
       <span className="w-28 text-center font-display text-2xl tabular-nums text-ink">{unit}{fmt(value, "integer")}</span>
-      <Press><button type="button" aria-label={`more ${label}`} onClick={() => set(Math.min(max, value + step))} className={`${btn} bg-accent text-white ring-accent`}>+</button></Press>
+      <Press><button type="button" aria-label={`more ${label}`} onClick={() => set(Math.min(max, value + step))} className={`${btn} bg-accent text-page ring-accent`}>+</button></Press>
     </div>
   );
 }

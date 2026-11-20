@@ -16,7 +16,7 @@ The reader will **open it again and again** to keep an eye on things: servers, r
 
 **Layout,** first thing first:
 1. **What needs attention now,** named, with its value, in one sentence ("Freezer 3 is 4.2 °C over its limit"), or "All clear" when nothing is. Build that sentence in SQL (`CASE WHEN over > 0 THEN room || ' is over its limit' ELSE 'All rooms within limits' END AS headline`) so it stays true.
-2. **One tile or line per thing watched,** each on one scale: its distance from its own normal or limit. The exception in the accent, the rest muted. Sorted worst first.
+2. **One tile or line per thing watched,** each on one scale: its distance from its own normal or limit. The exception in the alert colour (`bad`), or in the accent when the look has no clash with it; the rest muted. Sorted worst first.
 3. **The trends** last, small multiples rather than one tangled chart.
 
 As a view: `density: "compact"` sections, a stable title (it is opened every day), the callout first, then KPIs, then the table and lines. As a page design (the skeleton): a status line, a grid of tiles (`grid gap-px md:grid-cols-3`), then a trend strip.

@@ -41,7 +41,7 @@ function Mockup() {
 }
 
 function Cta() {
-  return <Press><button type="button" onClick={() => (window as { aurora?: { send?: (n: string, p: unknown) => void } }).aurora?.send?.("chose", { action: "start" })} className="rounded-full bg-accent px-6 py-3 font-semibold text-white">{CONTENT.action}</button></Press>;
+  return <Press><button type="button" onClick={() => (window as { aurora?: { send?: (n: string, p: unknown) => void } }).aurora?.send?.("chose", { action: "start" })} className="rounded-full bg-accent px-6 py-3 font-semibold text-page">{CONTENT.action}</button></Press>;
 }
 
 export default function Body() {

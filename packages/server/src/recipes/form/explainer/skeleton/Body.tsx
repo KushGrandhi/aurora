@@ -66,7 +66,7 @@ export default function Body() {
             {stages.map((s, k) => (
               <Press key={s.name}>
                 <button type="button" onClick={() => { clock.seek(k + 0.01); clock.setPlaying(false); }}
-                  className={`rounded-full px-3 py-1.5 text-sm ring-1 ${k === i ? "bg-accent text-white ring-accent" : "bg-raised text-ink-2 ring-hair"}`}>{s.name}</button>
+                  className={`rounded-full px-3 py-1.5 text-sm ring-1 ${k === i ? "bg-accent text-page ring-accent" : "bg-raised text-ink-2 ring-hair"}`}>{s.name}</button>
               </Press>
             ))}
           </div>

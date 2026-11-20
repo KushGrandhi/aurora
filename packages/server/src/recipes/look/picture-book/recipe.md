@@ -33,7 +33,7 @@ A page for **children, families or beginners**, or any subject that should feel 
 - A physical picture of the result (a tank filling, a stack, a creature growing).
 - Body text 17 to 19px, bold-ish (600), short sentences.
 
-**Motion character:** springy and playful. Things pop in with a little bounce (only things the reader threw or tapped bounce), layers fill on a spring, buttons squash on press. Gentle loops only on small decorative bits, never behind text.
+**Motion character:** springy and playful. Entrances arrive on a gentle spring with no bounce; only things the reader taps or throws bounce. Layers fill on a spring, buttons squash on press. Gentle loops only on small decorative bits, never behind text.
 
 ## Never
 

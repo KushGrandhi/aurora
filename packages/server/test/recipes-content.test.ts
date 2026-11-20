@@ -87,6 +87,11 @@ describe("built-in recipes", () => {
     }
   });
 
+  it("the monitor skeleton marks the exception in bad, not the accent", () => {
+    const b = get("form", "monitor").files["Body.tsx"];
+    expect(b).toContain('alert ? "text-bad" : "text-good"');
+  });
+
   it("motion/fluid holds the playbook values and the licence line", () => {
     const b = get("motion", "fluid").body;
     for (const s of ["bounce: 0.2", "0.998", "0.55", LICENCE]) expect(b).toContain(s);
@@ -115,6 +120,7 @@ describe("starters and skeletons", () => {
       expect(f["App.tsx"]).toMatch(/import Body from "\.\/Body(\.tsx)?"/);
       expect(f["App.tsx"]).toContain("<Body />");
       expect(f["App.tsx"] + f["view.json"]).not.toMatch(/https?:\/\//);
+      expect(f["App.tsx"], n).not.toMatch(/\btext-white\b/);
     }
   });
 
@@ -153,6 +159,8 @@ describe("starters and skeletons", () => {
       expect(b, n).toContain("export default");
       expect(b, n).not.toMatch(/#[0-9a-fA-F]{3,8}\b|https?:\/\/|\b(slate|gray|zinc|neutral|stone|blue|red|green)-\d{2,3}\b|\bdark:/);
       expect(b, n).not.toMatch(/\bfetch\(|Math\.random\(/);
+      // text on a filled accent must hold contrast in every look (some accents are light): text-page, never text-white
+      expect(b, n).not.toMatch(/\btext-white\b/);
       const imports = [...b.matchAll(/from "([^"]+)"/g)].map((m) => m[1]);
       for (const i of imports) expect(["react", "aurora/kit", "motion/react", "lucide-react"], `${n} imports ${i}`).toContain(i);
     }
