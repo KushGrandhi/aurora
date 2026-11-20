@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { DEFAULTS, findRecipes, formatFind } from "../src/recipes/find.ts";
 import type { Axis } from "../src/recipes/load.ts";
 import { FIXTURES as all } from "./fixtures/recipe-fixtures.ts";
+import { recipes } from "../src/recipes/load.ts";
 
 const TABLE: [string, Axis, string][] = [
   ["explain how a V8 engine works", "form", "mechanism"],
@@ -122,5 +123,19 @@ describe("formatFind", () => {
     const out = formatFind(need, findRecipes(big, need), big);
     expect(out.length).toBeLessThan(10_000);
     expect(out).toMatch(/\+\d+ more/);
+  });
+});
+
+describe("findRecipes on the real built-in recipes", () => {
+  const real = recipes();
+  const pick = (need: string, axis: Axis) => findRecipes(real, need)[axis].filter((p) => p.score > 0).map((p) => p.recipe.name);
+
+  test.each(TABLE)("%s -> %s/%s", (need, axis, name) => {
+    expect(pick(need, axis)).toContain(name);
+  });
+
+  test("held-out needs: at least 9 of 15 in the top 3", () => {
+    const misses = HELDOUT.filter(([n, a, e]) => !pick(n, a).includes(e)).map(([n, a, e]) => `${n} -> ${a}/${e} got ${pick(n, a).join(", ")}`);
+    expect(HELDOUT.length - misses.length, misses.join("\n")).toBeGreaterThanOrEqual(9);
   });
 });
