@@ -14,3 +14,4 @@ export { useScroll, useScrollStep, useScrub, span, type Scroll } from "./scroll.
 export { Surface, type SurfaceProps } from "./Surface.tsx";
 export { Bars, Picker, SearchTable, Tabs, fmt, type BarsProps, type PickerItem, type Column } from "./parts.tsx";
 export { SPRINGS, project, rubberband, relativeVelocity, nearest } from "./fluid.ts";
+export { Draggable, Press, Materialize, Pane, useFluid } from "./fluid-parts.tsx";
