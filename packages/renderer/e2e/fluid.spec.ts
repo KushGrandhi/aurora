@@ -67,6 +67,31 @@ test("dragging past the bounds rubber-bands", async ({ page, request }) => {
   await expect(frame(page).locator("#settled")).toHaveText("0");
 });
 
+test("a fast release carries its speed into the spring", async ({ page, request }) => {
+  // Both releases land on the 200 snap; the fast one should have moved further ~50ms after letting go.
+  const travelAfterRelease = async (id: string, fast: boolean) => {
+    const { box, x, y } = await grab(page, request, id, "snaps={[0, 200]} bounds={[0, 200]}");
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    if (fast) {
+      await page.mouse.move(x + 60, y, { steps: 1 });
+      await page.mouse.move(x + 120, y, { steps: 1 });
+    } else {
+      await page.mouse.move(x + 120, y, { steps: 10 });
+      await page.waitForTimeout(300);
+    }
+    const at = (await box.boundingBox())!.x;
+    await page.mouse.up();
+    await page.waitForTimeout(50);
+    const moved = (await box.boundingBox())!.x - at;
+    await expect(frame(page).locator("#settled")).toHaveText("200");
+    return moved;
+  };
+  const slow = await travelAfterRelease("fl8a", false);
+  const fast = await travelAfterRelease("fl8b", true);
+  expect(fast).toBeGreaterThan(slow + 5);
+});
+
 test("Press scales down while held", async ({ page, request }) => {
   await show(page, request, "fl4", `
 import { Press } from "aurora/kit";

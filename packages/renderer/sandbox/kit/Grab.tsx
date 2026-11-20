@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { useThree, type ThreeEvent } from "@react-three/fiber";
 import { animate, type AnimationPlaybackControls } from "motion/react";
 import type { Clock } from "./controls.tsx";
-import { SPRINGS, project } from "./fluid.ts";
+import { SPRINGS, physical, project } from "./fluid.ts";
 import { velocityTracker } from "./fluid-parts.tsx";
 
 /**
@@ -42,7 +42,8 @@ export function Grab({ clock, rate = 1, axis = "x", momentum = false, children }
     if (momentum && v !== 0) {
       const from = clock.ref.current;
       const anim = animate(from, from + project(v * rate), {
-        ...SPRINGS.momentum,
+        ...physical(SPRINGS.momentum),
+        velocity: v * rate, // clock units per second, carried into the spring
         onUpdate: (t) => clock.seek(t),
         onComplete: () => { coast.current = undefined; if (wasPlaying) clock.setPlaying(true); },
       });

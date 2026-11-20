@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, animate, motion, useMotionValue, useReducedMotion, type AnimationPlaybackControls } from "motion/react";
-import { SPRINGS, nearest, project, relativeVelocity, rubberband } from "./fluid.ts";
+import { SPRINGS, nearest, physical, project, relativeVelocity, rubberband } from "./fluid.ts";
 
 /** Reduced-motion awareness plus the fluid spring presets: `spring("snappy")`, or `{ duration: 0 }` under reduced motion. */
 export function useFluid(): { reduced: boolean; spring: (k?: keyof typeof SPRINGS) => object } {
@@ -37,7 +37,9 @@ const clamp = (v: number, b?: [number, number]) => (b ? Math.min(b[1], Math.max(
  */
 export function Draggable({ axis = "x", snaps, bounds, onSettle, children }: { axis?: "x" | "y"; snaps?: number[]; bounds?: [number, number]; onSettle?: (v: number) => void; children: ReactNode }) {
   const value = useMotionValue(0);
-  const { spring } = useFluid();
+  const { reduced } = useFluid();
+  // Release velocity (px/s) carries into the spring; reduced motion jumps straight there.
+  const settle = (velocity: number) => (reduced ? { duration: 0 } : { ...physical(SPRINGS.momentum), velocity });
   const held = useRef<{ from: number; start: number } | undefined>();
   const anim = useRef<AnimationPlaybackControls | undefined>();
   const track = useRef(velocityTracker());
@@ -71,13 +73,13 @@ export function Draggable({ axis = "x", snaps, bounds, onSettle, children }: { a
         const current = value.get();
         const projected = current + project(v);
         const target = clamp(snaps && snaps.length ? nearest(snaps, projected) : projected, bounds);
-        anim.current = animate(value, target, { ...spring("momentum"), velocity: relativeVelocity(v, current, target), onComplete: () => onSettle?.(target) });
+        anim.current = animate(value, target, { ...settle(relativeVelocity(v, current, target) * (target - current)), onComplete: () => onSettle?.(target) });
       }}
       onPointerCancel={() => {
         if (!held.current) return;
         held.current = undefined;
         const target = clamp(value.get(), bounds);
-        anim.current = animate(value, target, { ...spring("momentum"), onComplete: () => onSettle?.(target) });
+        anim.current = animate(value, target, { ...settle(0), onComplete: () => onSettle?.(target) });
       }}
     >
       {children}

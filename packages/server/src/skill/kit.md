@@ -50,7 +50,7 @@ Physical, interruptible motion for designs that are meant to be touched. None of
 
 | Export | Use |
 |---|---|
-| `Draggable` | `<Draggable snaps={[0, 200, 400]} bounds={[0, 400]} onSettle={(v) => …}>…</Draggable>`: something the reader can throw. It follows the pointer, rubber-bands past `bounds`, and on release coasts to where its momentum carries it (the nearest of `snaps`, if given) on a spring. Press it again mid-flight to catch it. `axis="y"` for up/down; `onSettle` gets the resting offset in px. |
+| `Draggable` | `<Draggable snaps={[0, 200, 400]} bounds={[0, 400]} onSettle={(v) => …}>…</Draggable>`: something the reader can throw. It follows the pointer, rubber-bands past `bounds`, and on release coasts to where its momentum carries it (the nearest of `snaps`, if given) on a spring. Press it again mid-flight to catch it. `axis="y"` for up/down; `onSettle` gets the resting offset in px. It captures the pointer, so put buttons and other controls outside it, not inside. |
 | `Press` | `<Press><button>…</button></Press>`: shrinks the moment it is pressed (`scale`, default 0.97), on a snappy spring. |
 | `Materialize` | `<Materialize show={open}>…</Materialize>`: brings content in and out along the same path: fade, a slight grow and an 8px blur clearing. |
 | `Pane` | `<Pane level="regular" className="rounded-2xl p-4">…</Pane>`: a frosted material that blurs what is behind it. `level`: `thin`, `regular`, `thick`. Solid when the reader asks for less transparency. |

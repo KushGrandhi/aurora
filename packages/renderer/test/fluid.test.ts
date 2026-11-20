@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { SPRINGS, project, rubberband, relativeVelocity, nearest } from "../sandbox/kit/fluid.ts";
+import { SPRINGS, project, rubberband, relativeVelocity, nearest, physical } from "../sandbox/kit/fluid.ts";
 
 test("spring presets", () => {
   expect(SPRINGS.default).toEqual({ type: "spring", bounce: 0, duration: 0.4 });
@@ -27,4 +27,15 @@ test("relativeVelocity is velocity over distance to target", () => {
 
 test("nearest picks the closest snap point", () => {
   expect(nearest([0, 100, 200], 140)).toBe(100);
+});
+
+test("physical converts a duration/bounce preset to an equivalent stiffness/damping spring", () => {
+  for (const s of Object.values(SPRINGS)) {
+    const p = physical(s);
+    expect(p.type).toBe("spring");
+    expect(p.mass).toBe(1);
+    expect(p.stiffness).toBeCloseTo((2 * Math.PI / s.duration) ** 2);
+    expect(p.damping / (2 * Math.sqrt(p.stiffness))).toBeCloseTo(1 - s.bounce); // damping ratio
+  }
+  expect(SPRINGS.momentum).toEqual({ type: "spring", bounce: 0.2, duration: 0.4 }); // presets unchanged
 });

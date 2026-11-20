@@ -28,3 +28,9 @@ export function relativeVelocity(v: number, current: number, target: number): nu
 export function nearest(points: number[], value: number): number {
   return points.reduce((best, p) => (Math.abs(p - value) < Math.abs(best - value) ? p : best));
 }
+
+// The same spring as a duration/bounce preset, in stiffness/damping form (mass 1, damping ratio = 1 - bounce).
+// motion ignores `velocity` on duration-based springs, so use this wherever release velocity must carry over.
+export function physical(s: { duration: number; bounce: number }) {
+  return { type: "spring" as const, stiffness: (2 * Math.PI / s.duration) ** 2, damping: (4 * Math.PI * (1 - s.bounce)) / s.duration, mass: 1 };
+}
