@@ -51,7 +51,7 @@ export function parseRecipe(text: string, axis: Axis, name: string, warn: (m: st
   const m = /^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n([\s\S]*))?$/.exec(src);
   if (!m) return "no front matter (expected a leading --- block)";
   const body = m[2] ?? "";
-  const values: Record<string, string> = {};
+  const values: Record<string, string> = Object.create(null);
   for (const line of m[1].split("\n")) {
     if (line.trim() === "" || line.trimStart().startsWith("#")) continue;
     if (/^\s/.test(line)) return `indented or continuation line "${line.trim()}": ${HINT}`;
@@ -92,9 +92,11 @@ export function loadRecipeDir(dir: string, source: Recipe["source"], warn: (m: s
   for (const axis of AXES) {
     const axisDir = join(dir, axis);
     if (!existsSync(axisDir)) continue;
-    for (const name of readdirSync(axisDir).sort()) {
+    let names: string[];
+    try { names = readdirSync(axisDir).sort(); } catch (e) { warn(`recipe folder ${axisDir} skipped: ${(e as Error).message}`); continue; }
+    for (const name of names) {
       const rdir = join(axisDir, name);
-      if (!statSync(rdir).isDirectory()) continue;
+      try { if (!statSync(rdir).isDirectory()) continue; } catch (e) { warn(`recipe ${axis}/${name} skipped: ${(e as Error).message}`); continue; }
       const skip = (why: string) => warn(`recipe ${axis}/${name} skipped: ${why}`);
       if (!NAME_RE.test(name)) { skip(`folder name must match ${NAME_RE}`); continue; }
       let text: string;
@@ -103,8 +105,8 @@ export function loadRecipeDir(dir: string, source: Recipe["source"], warn: (m: s
       if (typeof r === "string") { skip(r); continue; }
       r.source = source;
       const sub = FILES_DIR[axis];
-      if (sub && existsSync(join(rdir, sub))) r.files = readFiles(join(rdir, sub));
-      const missing = (REQUIRED_FILES[axis] ?? []).filter((f) => !(f in r.files));
+      try { if (sub && existsSync(join(rdir, sub))) r.files = readFiles(join(rdir, sub)); } catch (e) { skip((e as Error).message); continue; }
+      const missing = sub && existsSync(join(rdir, sub)) ? (REQUIRED_FILES[axis] ?? []).filter((f) => !(f in r.files)) : [];
       if (missing.length) { skip(`${sub}/ must contain ${missing.join(", ")}`); continue; }
       out.push(r);
     }

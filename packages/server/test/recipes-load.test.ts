@@ -1,5 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { fileURLToPath } from "node:url";
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { parseRecipe, loadRecipes, type Recipe } from "../src/recipes/load.ts";
 
 const pack = (n: string) => fileURLToPath(new URL(`./fixtures/packs/${n}`, import.meta.url));
@@ -96,5 +99,46 @@ describe("loadRecipes", () => {
     loadRecipes({ packDir: pack("pairs"), warn });
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/pairs "form\/nope"/));
     expect(warn).toHaveBeenCalledTimes(1);
+  });
+  it("loads a look with no starter folder, with empty files", () => {
+    const d = mkdtempSync(join(tmpdir(), "rec-"));
+    mkdirSync(join(d, "look/plain"), { recursive: true });
+    writeFileSync(join(d, "look/plain/recipe.md"), fm("title: T\nwhen: w"));
+    const r = loadRecipes({ packDir: d, warn: () => {} }).find((x) => x.name === "plain")!;
+    expect(r.files).toEqual({});
+  });
+  it("skips a look whose starter lacks view.json, with a warning", () => {
+    const d = mkdtempSync(join(tmpdir(), "rec-"));
+    mkdirSync(join(d, "look/half/starter"), { recursive: true });
+    writeFileSync(join(d, "look/half/recipe.md"), fm("title: T\nwhen: w"));
+    writeFileSync(join(d, "look/half/starter/App.tsx"), "x");
+    const warn = vi.fn();
+    const list = loadRecipes({ packDir: d, warn });
+    expect(list.find((x) => x.name === "half")).toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/half skipped: .*view\.json/));
+  });
+  it("treats a constructor key as unknown, not duplicate", () => {
+    const warn = vi.fn();
+    const r = ok(parseRecipe(fm("title: T\nwhen: w\nconstructor: x"), "look", "t", warn));
+    expect(r.title).toBe("T");
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/unknown key "constructor"/));
+  });
+  it("warns and carries on when an axis entry is a file", () => {
+    const d = mkdtempSync(join(tmpdir(), "rec-"));
+    writeFileSync(join(d, "look"), "not a folder");
+    mkdirSync(join(d, "form/ok"), { recursive: true });
+    writeFileSync(join(d, "form/ok/recipe.md"), fm("title: T\nwhen: w"));
+    const warn = vi.fn();
+    const list = loadRecipes({ packDir: d, warn });
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/look/));
+    expect(list.some((x) => x.name === "ok")).toBe(true);
+  });
+  it("warns and skips on a broken symlink", () => {
+    const d = mkdtempSync(join(tmpdir(), "rec-"));
+    mkdirSync(join(d, "look"), { recursive: true });
+    symlinkSync("/does/not/exist", join(d, "look/dangling"));
+    const warn = vi.fn();
+    expect(() => loadRecipes({ packDir: d, warn })).not.toThrow();
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/dangling skipped/));
   });
 });
