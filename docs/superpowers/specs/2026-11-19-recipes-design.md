@@ -17,9 +17,13 @@ Kush wants two things, in his words:
 
 **Measured (my call):** use a fixed set of 8 one-line requests that cover different forms and subjects (a mechanism, a data finding, a what-if, a landing page, a kids' explainer, a monitor, a history, a game-like toy). Run each on Haiku, on one local model, and on Sonnet as the reference, both before and after this work. A blind judge then scores form and quality out of 6 from desktop and phone pictures, using the existing eval rubric. Success means Haiku scores at least 5/6 on quality for at least 6 of the 8 requests, and no request regresses for Sonnet. The local model's scores are reported next to them with no pass mark. Results go in `docs/evals/` like the earlier evals.
 
+## Principle: an option, not a replacement
+
+Kush: "EVERything is amazing, but it should be an option and way of doing things than replacing existing systems." Recipes, starters and the fluid kit parts are **an added path**. Everything aurora has today stays and keeps working the same way: the guide's method, the catalog, designing a page from scratch, the examples, and the current kit parts and their motion. Recipes are offered. No model is made to use them, and a stronger model that has a better idea can ignore them and build its own page.
+
 ## Goals
 
-1. **A fluid foundation under every view.** Apple's motion and material rules are built into the kit, so a model gets them by using kit parts rather than by knowing them. The rules are:
+1. **A fluid foundation available to every view.** Apple's motion and material rules are added to the kit as new parts and opt-in options, so a model that uses them gets the rules without having to know them. Existing parts keep their current behaviour. The rules are:
    - springs, not fixed durations;
    - every animation can be interrupted and starts from the live on-screen value;
    - velocity carries over when a drag is released;
@@ -35,7 +39,7 @@ Kush wants two things, in his words:
    - **Look:** theme and art direction. It covers palette, fonts, surface, materials, how components are styled, what the look must never do, and a starter. The 17 reel styles plus the looks aurora's examples already use (editorial paper, blueprint, Swiss poster, seismograph terminal, botanical field guide, brutalist dial, picture-book) plus **Fluid**, the Apple-clean default.
    - **Motion:** fluid springs (the default), scroll-scrubbed story, stepped or limited animation (8 to 12 frames a second with a slight jitter between frames), draw-on strokes, continuous mechanism or simulation, and materialize or morph.
 3. **Discovery by requirement.** A model states its need, for example "explain the moon landing to kids, playful". `aurora_guide` returns the two or three best recipes on each axis, with one line on why each fits and which ones combine well. The model then opens the ones it picks.
-4. **Starters that work as delivered.** Each look ships a complete, working starter: design files that render as delivered, styled in that look and built on the fluid foundation. The model renders the starter, then replaces its content. This is the "stronger than guidance" path for small models: changing a beautiful thing is easier than inventing one.
+4. **Optional starters that work as delivered.** Each look offers a complete, working starter: design files that render as delivered, styled in that look and built on the fluid foundation. A model may render a starter and replace its content. This is the "stronger than guidance" path for small models, since changing a beautiful thing is easier than inventing one. It is never required: the guide presents it as one way to begin, next to building from scratch.
 5. **The kit grows only where recipes need it.** Every new kit part exists because a recipe uses it. Candidates:
    - spring presets and hooks;
    - draggable with velocity handoff, projection and rubber-banding;
@@ -46,13 +50,8 @@ Kush wants two things, in his words:
    - a stepped clock with jitter;
    - SVG filter parts: sketchy line, woodcut and halftone hatching, and film;
    - new surfaces.
-6. **A shorter, sharper main guide.** SKILL.md shrinks to:
-   - the foundation in aurora's own words;
-   - the loop;
-   - how to pick and combine recipes;
-   - the checklist.
-
-   Detail lives in the recipes.
+6. **The main guide gains recipes; it doesn't lose its method.** SKILL.md keeps the loop, forms, art direction and checklist. It adds the fluid foundation in aurora's own words and a short section on finding, picking and combining recipes, offered as an option. It may be tightened, but nothing a model relies on today is removed.
+7. **Recipes reach every model from the server itself.** Any MCP client connected to hosted aurora, whether Claude.ai, ChatGPT, opencode or a local model, gets the whole recipe system over MCP with no files on its machine. Files on disk are only a convenience copy (see Decided).
 
 ## Non-goals
 
@@ -63,7 +62,9 @@ Kush wants two things, in his words:
 
 ## Anti-goals (a failure even if it works)
 
-- **A breaking change** to the view format, the sandbox or existing views. Every existing view renders as before.
+- **A breaking change** to the view format, the sandbox, the kit or existing views. Every existing view renders as before, motion included.
+- **Forcing a path.** No tool, check or instruction requires a recipe or a starter. A page built from scratch is never warned for not using one.
+- **Replacing what works.** The catalog, the from-scratch method and the existing guide stay first-class.
 - **Recipes that turn into templates.** If every Haiku page in a look comes out identical, recipes have replaced one sameness with seventeen. Starters show how a look works; recipes say what to change for the subject.
 - **Motion that fights the reader**:
   - animation over text;
@@ -97,8 +98,13 @@ Kush wants two things, in his words:
   - a markdown file with front matter: name, axis, when to use it (the text discovery matches against), pairs-well-with, avoid-with, and the kit parts it needs;
   - for a look, a working starter.
 
-  Built-in recipes live in the repo next to the skill sources. Extra recipe packs can be dropped into a configured folder and are picked up at server start; this is the "plugin" part. On disk, `aurora skill` writes recipes under the one aurora skill folder, not as dozens of separate Claude Code skills, so they don't flood the skill list.
-- **The view can name its recipes (my call):** an optional field like `"recipe": {"form": "story", "look": "paper-cutout", "motion": "stepped"}`. It is non-breaking. It lets design checks hold a page to its look (its surface, fonts and motion character) and lets the gallery group pages.
+  Built-in recipes live in the repo next to the skill sources. Extra recipe packs can be dropped into a configured folder and are picked up at server start; this is the "plugin" part. **The server is the source of truth (Kush).** Recipes are served by aurora itself over MCP, so a model connected only to hosted aurora has all of them:
+  - `aurora_guide` answers queries by requirement and opens any recipe;
+  - the server's MCP `instructions` tell every client that recipes exist and how to ask for them;
+  - recipes are also listed as MCP resources (and the main guide as a prompt) for clients that read those, with the same text.
+
+  Files on disk are optional. The existing `aurora skill` command can write a copy, fetched from the server it points at (including `--hosted`), for clients like Claude Code that load skills from disk. Install-time setup for a client (the MCP config snippet aurora prints for Claude Code, opencode and others) may embed or fetch the skill at that moment, so it matches the server. Nothing depends on that copy; the MCP path alone is complete. Locally the copy lives under the one aurora skill folder, not as dozens of separate skills.
+- **The view can name its recipes (my call):** an optional, never required field like `"recipe": {"form": "story", "look": "paper-cutout", "motion": "stepped"}`. It is non-breaking. When present, it lets design checks hold a page to its look (its surface, fonts and motion character) and lets the gallery group pages.
 - **The order of work (my call):**
   1. The foundation in the kit, recipe packaging, discovery, the SKILL.md rewrite, and the existing forms and looks turned into recipes.
   2. Four new looks chosen to stretch different parts of the kit: Fluid (Apple default), Paper Cut-out, Low-Poly Neon 3D and Silent Film. Then a Haiku eval.
@@ -106,9 +112,9 @@ Kush wants two things, in his words:
 
   The drop-in pack folder comes in step 1 because it is only a loader.
 
-- **Starters arrive by name, not as text (my call; the discriminator review checks the mechanism).** A model doesn't copy starter files through its context. A new `start` tool, or an equivalent the review prefers, takes a view id, a title, a look and a form. It renders that look's starter on the server and returns the view, its version and a short map of what to replace. The model then changes the content with `patch` and `editFile`. This adds no field to the view format. Starter files come from the same source as the recipe text, so hosted and local stay the same.
+- **Starters are optional and arrive by name, not as text (Kush: optional; mechanism my call, checked by the discriminator review).** A model that wants one doesn't copy starter files through its context. A new `start` tool, or an equivalent the review prefers, takes a view id, a title, a look and a form. It renders that look's starter on the server and returns the view, its version and a short map of what to replace. The model then changes the content with `patch` and `editFile`. `render` stays exactly as it is, and the guide offers `start` as one way in, never the only one. A recipe's text also explains its look well enough to build from scratch. This adds no field to the view format. Starter files come from the same source as the recipe text, so hosted and local stay the same.
 - **A look's starter is a shell that holds any form (my call).** The starter carries the look's chrome, type, surface, materials and motion character, plus a slot. Form recipes supply small layout skeletons (story, explainer, monitor, what-if and so on) that fill the slot in any look. So the pieces are N looks plus M form skeletons, not N×M starters, and no look locks a page into one layout.
-- **Existing kit parts move to the fluid foundation (my call).** `Reveal`, `Stagger`, `Grab`, `Stage` and the other parts switch from fixed-duration tweens to springs that can be interrupted. Layout and API stay the same, so existing views keep their structure and gain better motion. "Renders as before" means same content and layout, not frame-identical motion.
+- **The fluid foundation is added beside the existing kit, not swapped in (follows Kush's principle).** New spring presets, hooks and parts are added, and existing parts like `Reveal`, `Stagger`, `Grab` and `Stage` get an opt-in spring option. Their defaults and motion are unchanged, so existing views render exactly as before.
 - **What a recipe pack may contain (my call):** markdown plus starter or skeleton design files that use only kit parts and libraries already bundled. Packs never bring code that has to be bundled at runtime. The operator sets the pack folder: one per server, with no per-user packs on hosted. Hosted and local load packs the same way.
 - **The eval runs where Kush's agents run (my call).** That is hosted aurora over MCP, with no `look` tool and inline data only. Haiku runs through Claude Code with the local skill removed, and the local model runs through opencode on anchor. Data requests come with small inline datasets in the prompt.
 - **The discriminator review is an independent agent, not a gate for Kush** (his standing rule). It runs before new libraries, the ranking method and the `start` tool are built, and its verdict and evidence are recorded in the plan.
@@ -120,4 +126,4 @@ Kush wants two things, in his words:
 - Kit API names and signatures, and which candidate parts are actually needed by the first four looks.
 - How each starter looks, within its recipe.
 - The 8 eval requests and the choice of local model (the best free model that handles tool calls well), plus the judge prompt, extending the existing rubric.
-- Which design checks to add for recipe consistency and motion. They are warnings only, like the existing checks.
+- Which design checks to add for recipe consistency and motion. They are warnings only, like the existing checks, and apply only to views that name a recipe.
