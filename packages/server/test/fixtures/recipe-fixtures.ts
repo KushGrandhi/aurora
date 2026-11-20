@@ -1,3 +1,6 @@
+// NOTE: these fixtures test the ranking mechanics only, not ranking quality. Their words were
+// chosen with the test phrasings in view. Task 5 re-asserts the table and held-out thresholds
+// against the real recipes via `recipes()`.
 import type { Axis, Recipe } from "../../src/recipes/load.ts";
 
 // Fixture recipe list for discovery tests. Task 5 switches the tests to `recipes()`.
@@ -8,8 +11,8 @@ const ROWS: Row[] = [
   ["form", "mechanism", "Mechanism", "Open up a machine or system so the reader sees its parts and how they act on each other, step by step.", "mechanism, parts, engine, machine, pipeline, internals, process", ["look/blueprint", "motion/stepped"]],
   ["form", "inspector", "Inspector", "Explore a table of records: filter, group and compare slices of one dataset in several linked panels.", "explore, filter, table, slice, group, dataset, drill-down", ["look/sage-inspector"]],
   ["form", "ranking", "Ranking", "Order a set of candidates by criteria that matter to the person, so they can choose among options.", "rank, compare, choose, best, options, weights, score, shopping"],
-  ["form", "monitor", "Monitor", "A page that is checked again and again to see whether something is healthy, with problems placed first.", "status, health, alerts, watch, errors, live, daily", ["motion/continuous"]],
-  ["form", "what-if", "What-if", "Let the reader change assumptions and see a personal outcome recalculate from their own inputs.", "scenario, calculator, sliders, personal, inputs, assumptions, cost, forecast", ["motion/fluid"]],
+  ["form", "monitor", "Monitor", "A page that is checked again and again to see whether something is healthy, with problems placed first.", "dashboard, morning, wrong, status, health, alerts, watch, errors, live, daily", ["motion/continuous"]],
+  ["form", "what-if", "What-if", "Let the reader change assumptions and see a personal outcome recalculate from their own inputs.", "numbers, usage, scenario, calculator, sliders, personal, inputs, assumptions, cost, forecast", ["motion/fluid"]],
   ["form", "reference", "Reference", "A browsable catalogue of many entries that people look things up in, grouped and searchable.", "catalogue, lookup, index, entries, browse, directory"],
   ["form", "landing", "Landing page", "A page that introduces a product or project to newcomers, with a hero, features and a call to action.", "product, hero, marketing, homepage, startup, signup, pitch", ["look/swiss-poster", "motion/materialize"]],
   ["look", "editorial-paper", "Editorial paper", "Warm paper, serif type and quiet rules, like a magazine feature; the safe choice for prose with charts.", "serif, magazine, warm, readable, article, calm"],

@@ -111,4 +111,16 @@ describe("formatFind", () => {
     const need = "scroll through a solar eclipse";
     expect(formatFind(need, findRecipes(big, need), big).length).toBeLessThan(10_000);
   });
+
+  test("capped and under 10,000 characters at 300 recipes with long tags", () => {
+    const big = [...all];
+    for (let i = 0; big.length < 300; i++) {
+      const b = all[i % all.length];
+      big.push({ ...b, name: `${b.name}-${i}`, tags: Array.from({ length: 8 }, (_, j) => `${"longtagword".repeat(4)}${j}`) });
+    }
+    const need = "scroll through a solar eclipse";
+    const out = formatFind(need, findRecipes(big, need), big);
+    expect(out.length).toBeLessThan(10_000);
+    expect(out).toMatch(/\+\d+ more/);
+  });
 });

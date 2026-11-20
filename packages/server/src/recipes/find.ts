@@ -6,8 +6,9 @@ export const DEFAULTS: Record<Axis, string> = { form: "explainer", look: "editor
 const AXES: Axis[] = ["form", "look", "motion"];
 const K1 = 1.2, B = 0.75;
 const MAX_QUERY = 2000;
+const MAX_LISTED = 40;
 const STOP = new Set(
-  "a an and the of to in on for with by is are be it i my me we our you your what which how about as at or from this that these those over do does would if into so up out".split(" "),
+  "a an and the of to in on for with by is are be it i my me we our you your what which how about as at or from this that these those over do does would if into so up out see own use show page".split(" "),
 );
 
 /** A fixed light suffix stemmer: ies, plural es/s, ing, ed, ly. Applied to the query and the documents alike. */
@@ -79,8 +80,9 @@ export function formatFind(need: string, picks: Record<Axis, Pick[]>, all: Recip
     else for (const p of ps) { lines.push(`- \`${id(p.recipe)}\` — ${p.recipe.title}: ${p.why}`); matched.push(p.recipe); }
     const shown = new Set(none ? [] : ps.map((p) => id(p.recipe)));
     const rest = all.filter((r) => r.axis === axis && !shown.has(id(r)))
-      .map((r) => `\`${id(r)}\`${r.tags.length ? ` (${r.tags.slice(0, 5).join(", ")})` : ""}`);
-    lines.push(`Also on this axis: ${rest.join(", ") || "(none)"}`, "");
+      .map((r) => `\`${id(r)}\`${r.tags.length ? ` (${r.tags.slice(0, 2).map((t) => t.slice(0, 16)).join(", ")})` : ""}`);
+    const more = rest.length > MAX_LISTED ? `, +${rest.length - MAX_LISTED} more (aurora_guide({"recipe": "${axis}/<name>"}) opens any)` : "";
+    lines.push(`Also on this axis: ${rest.slice(0, MAX_LISTED).join(", ") || "(none)"}${more}`, "");
   }
   const ids = new Set(matched.map(id));
   const combos = new Set<string>();
