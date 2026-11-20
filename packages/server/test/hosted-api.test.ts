@@ -117,3 +117,14 @@ test("readBody stops at the cap without reading on; bearer reads only the Author
   expect(bearer(fake({ authorization: "Bearer a b" }) as never)).toBeNull();
   expect(bearer(fake() as never)).toBeNull();
 });
+
+test("GET /api/skill needs a key and returns the hosted text", async () => {
+  const s = await startHosted(); const a = await s.mint();
+  expect((await s.get("/api/skill")).status).toBe(401);
+  const r = await s.get("/api/skill", a);
+  expect(r.status).toBe(200);
+  const { files } = await r.json();
+  expect(files["SKILL.md"]).toContain("share link");
+  expect(files["SKILL.md"]).not.toContain("localhost");
+  expect(files["SKILL.md"]).not.toContain("recipes/index.md");
+});

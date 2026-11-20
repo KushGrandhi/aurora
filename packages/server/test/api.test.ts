@@ -309,3 +309,33 @@ test("the screen's index.html is never served from cache", async () => {
   expect((await fetch(srv.url + "/")).headers.get("cache-control")).toBe("no-cache");
   expect((await fetch(srv.url + "/assets/a-123.js")).headers.get("cache-control")).toContain("immutable");
 });
+
+test("GET /api/skill serves the skill files (local, open)", async () => {
+  srv = await start();
+  const r = await fetch(srv.url + "/api/skill");
+  expect(r.status).toBe(200);
+  const { files } = await r.json();
+  expect(files["SKILL.md"]).toContain("name: aurora");
+  expect(files["recipes/index.md"]).toBeTruthy();
+});
+
+test("aurora skill --from writes what /api/skill serves; a failing server leaves the folder alone", async () => {
+  const { writeSkill } = await import("../src/skillCli.ts");
+  const { readFile, stat } = await import("node:fs/promises");
+  srv = await start();
+  const out = path.join(dir, "skill");
+  await writeSkill(["--out", out, "--from", srv.url], {});
+  const { files } = await (await fetch(srv.url + "/api/skill")).json();
+  for (const [rel, text] of Object.entries(files)) expect(await readFile(path.join(out, rel), "utf8")).toBe(text);
+  const bad = (await import("node:http")).createServer((_q, s) => { s.statusCode = 500; s.end("no"); });
+  await new Promise<void>((r) => bad.listen(0, r));
+  const url = `http://127.0.0.1:${(bad.address() as { port: number }).port}`;
+  const out2 = path.join(dir, "never");
+  const errs: string[] = [];
+  const spy = (await import("vitest")).vi.spyOn(console, "error").mockImplementation((m) => { errs.push(String(m)); });
+  try { await writeSkill(["--out", out2, "--from", url], {}); } finally { spy.mockRestore(); bad.close(); }
+  expect(errs).toEqual([`aurora skill: 500 from ${url}`]);
+  expect(process.exitCode).toBe(1);
+  process.exitCode = 0;
+  await expect(stat(out2)).rejects.toThrow();
+});

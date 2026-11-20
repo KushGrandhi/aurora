@@ -22,7 +22,7 @@ test("SKILL.md stays short: the method, with detail in the files it points to", 
 test("every file SKILL.md or a reference points to is in the skill, and every file is pointed to", () => {
   const mentioned = new Set([...all.matchAll(/`((?:references|examples)\/[\w-]+\.md)`/g)].map((m) => m[1]));
   for (const p of mentioned) expect(Object.keys(files)).toContain(p);
-  for (const p of Object.keys(files)) if (p !== "SKILL.md") expect(skill).toContain(`\`${p}\``);
+  for (const p of Object.keys(files)) if (p !== "SKILL.md" && !(p.startsWith("recipes/") && p !== "recipes/index.md")) expect(skill).toContain(`\`${p}\``);
 });
 
 test("components reference documents every component with a valid example", () => {
@@ -195,4 +195,17 @@ test("maxRows cuts big inline datasets and says how many are left", () => {
   const cut = generateSkillFiles({ maxRows: 12 });
   expect(cut["examples/quakes.md"]).toContain("349 more rows like these");
   for (const [p, text] of Object.entries(cut)) expect(text.length, p).toBeLessThan(40_000);
+});
+
+test("recipes are on disk: an index of every axis/name, and one file each", async () => {
+  const { recipes } = await import("../src/recipes/load.ts");
+  const idx = files["recipes/index.md"];
+  for (const r of recipes()) {
+    expect(idx).toContain(`${r.axis}/${r.name}`);
+    expect(files[`recipes/${r.axis}/${r.name}.md`], `${r.axis}/${r.name}`).toBeTruthy();
+  }
+  expect(files["recipes/motion/fluid.md"]).toBeTruthy();
+  expect(skill).toContain("recipes/index.md");
+  expect(generateSkillFiles({ hosted: true })["SKILL.md"]).not.toContain("recipes/index.md");
+  expect(Object.keys(files).some((p) => /starter|skeleton|view\.json/.test(p))).toBe(false);
 });

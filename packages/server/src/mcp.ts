@@ -25,7 +25,7 @@ function guideFiles(hosted: boolean): Record<string, string> {
   }
   return files;
 }
-export const GUIDE_PATHS = Object.keys(generateSkillFiles()).filter((p) => p !== "SKILL.md") as [string, ...string[]];
+export const GUIDE_PATHS = Object.keys(generateSkillFiles()).filter((p) => p !== "SKILL.md" && !p.startsWith("recipes/")) as [string, ...string[]];
 
 function guideIndex(files: Record<string, string>): string {
   const lines = GUIDE_PATHS.map((p) => `- \`${p}\`: ${(files[p].match(/^# (.+)$/m)?.[1] ?? "").replace(/^Example: /, "")}`);

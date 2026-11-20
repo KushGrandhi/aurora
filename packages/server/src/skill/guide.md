@@ -135,6 +135,8 @@ Every result carries `problems`: `{itemId?, severity, message, hint?}`.
 - `aurora_guide({"find": "<what you are making>"})` suggests a form, a look and a motion for it.
 - `aurora_guide({"recipe": "look/blueprint"})` opens one; a look with a starter names the `start` call that renders it.
 
+<!--local-->- The recipes are also on disk: open `recipes/index.md`.<!--/local-->
+
 Recipes and starters are options; build from scratch whenever you have a better idea.
 
 <!--local-->## Without the MCP tools

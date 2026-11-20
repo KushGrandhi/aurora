@@ -15,6 +15,7 @@ import { PatchOpSchema, type ScreenMessage } from "@aurora/spec";
 import { createComposeAdapter } from "./composeAdapter.ts";
 import { galleryView } from "./gallery.ts";
 import { createCore, send, type Core } from "./core.ts";
+import { generateSkillFiles } from "./skill.ts";
 import { BodyTooLarge, MAX_BODY, bearer, readBody, sameSecret } from "./hosted/auth.ts";
 import type { HostedConfig } from "./hosted/config.ts";
 import { isWorkspaceId, mintKey, newWorkspaceId, verifyKey } from "./hosted/keys.ts";
@@ -280,6 +281,7 @@ export async function startServer(opts: ServerOpts) {
     if (core.hosted && (p === "/api/watch" || p === "/api/render" || /^\/api\/views\/[^/]+\/(look|variants|events)$/.test(p))) throw new HttpError(404, "not found");
     if (core.hosted && p === "/api/profile") throw new HttpError(400, "hosted aurora takes inline data only, so there is nothing to profile: put the rows in the view's datasets as { inline: [rows] }");
     if (p === "/api/health") return [200, { ok: true, provider: opts.provider.name, screens: clients.size }];
+    if (p === "/api/skill" && method === "GET") return [200, { files: generateSkillFiles({ hosted: core.hosted, maxRows: 12 }) }];
     if (p === "/api/views" && method === "GET") return [200, store.list()];
     if (p === "/api/views" && method === "POST") {
       const view = (body as { view?: unknown })?.view;

@@ -42,6 +42,8 @@ Each key is its own workspace: nobody sees another's views. Keep the key private
 claude mcp add --transport http aurora https://aurora.<your-domain>/mcp --header "Authorization: Bearer <key>"
 ```
 
+Claude Code users can also fetch the skill files from the server, so they match it: `AURORA_KEY=… aurora skill --from https://aurora.<your-domain>`
+
 ### Claude.ai, ChatGPT and other apps that can't send a header
 
 Their connector dialogs offer only OAuth or no authentication. Give them a **personal link** instead: a secret URL that acts as one workspace.

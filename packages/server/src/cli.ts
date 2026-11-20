@@ -6,10 +6,8 @@ import { loadConfig, providerFromConfig } from "./config.ts";
 import { loadHostedConfig } from "./hosted/config.ts";
 import { linkCommand } from "./hosted/linkCli.ts";
 import { fakeSalesDoc } from "./fakeDoc.ts";
-import { mkdir, writeFile } from "node:fs/promises";
-import { homedir } from "node:os";
 import { runMcp } from "./mcp.ts";
-import { generateSkillFiles } from "./skill.ts";
+import { writeSkill } from "./skillCli.ts";
 import { startServer } from "./server.ts";
 
 const STATIC_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../renderer/dist");
@@ -17,7 +15,7 @@ const USAGE = `usage:
   aurora serve                 start the shared server and screen
   aurora mcp                   MCP server over stdio (starts the shared server if needed; watches ./.aurora/views)
   aurora watch <dir>           stream views from <dir>/.aurora/views/*.ndjson
-  aurora skill [--out <dir>]   write the skill folder (default ~/.claude/skills/aurora)
+  aurora skill [--out <dir>] [--from <url>]   write the skill folder (default ~/.claude/skills/aurora); --from fetches it from a server (key in AURORA_KEY)
   aurora gallery               show every component on the screen
   aurora render <path | name=path>... [--intent "what you want to see"]
   aurora link new --name <n> [--workspace <id>]   hosted: a secret MCP URL for Claude.ai / ChatGPT (no auth)
@@ -93,19 +91,6 @@ async function gallery() {
   console.log(body.url);
 }
 
-async function writeSkill(argv: string[]) {
-  const i = argv.indexOf("--out");
-  // --out names the skill folder; a path ending in SKILL.md (the old form) means its folder.
-  const given = i >= 0 && argv[i + 1] ? path.resolve(argv[i + 1]) : path.join(homedir(), ".claude", "skills", "aurora");
-  const dir = path.basename(given) === "SKILL.md" ? path.dirname(given) : given;
-  for (const [rel, text] of Object.entries(generateSkillFiles())) {
-    const file = path.join(dir, rel);
-    await mkdir(path.dirname(file), { recursive: true });
-    await writeFile(file, text);
-  }
-  console.log(`wrote ${dir}`);
-}
-
 // A backstop: a promise nobody awaited must not take the server down. Only the error is logged, never a request.
 process.on("unhandledRejection", (e) => {
   console.error("aurora: unhandled rejection:", e instanceof Error ? (e.stack ?? e.message) : String(e));
@@ -117,7 +102,7 @@ try {
   else if (cmd === "render") await render(rest);
   else if (cmd === "mcp") await runMcp({ baseUrl: `http://localhost:${loadConfig().port}`, cwd: process.cwd() });
   else if (cmd === "watch") await watchDir(rest[0]);
-  else if (cmd === "skill") await writeSkill(rest);
+  else if (cmd === "skill") { await writeSkill(rest); if (process.exitCode) process.exit(); }
   else if (cmd === "gallery") await gallery();
   else if (cmd === "link") await linkCommand(rest, process.env);
   else console.log(USAGE);
