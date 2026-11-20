@@ -8,7 +8,7 @@ import { portableSchema } from "./portableSchema.ts";
 import { PatchOpSchema, ViewSchema } from "@aurora/spec";
 import { forServer, generateSkillFiles } from "./skill.ts";
 import { recipes, type Recipe } from "./recipes/load.ts";
-import { DEFAULTS, findRecipes, formatFind } from "./recipes/find.ts";
+import { DEFAULTS, findRecipes, formatFind, formatPicks } from "./recipes/find.ts";
 import { buildStarterView, hasStarter, startCall } from "./recipes/start.ts";
 
 /** The guide tool's name: prefixed, because "guide" alone collides with other servers' tools (Claude Docs has one). */
@@ -46,13 +46,13 @@ function recipeText(r: Recipe, hosted: boolean): string {
   return `${body}\n\nStarter: ${startCall(r.name, recipes())} renders this look as a working page to build on.\n`;
 }
 
-const INSTRUCTIONS = `aurora draws views (JSON) as designed, animated pages and gives each one a link.
-Before your first render in a conversation, call ${GUIDE} with no arguments and follow its method: choose the form and look first, build one whole-page \`design\` (React + Tailwind) that reads your queries, render then patch one call at a time with baseVersion, and fix everything status reports.
+const INSTRUCTIONS = `aurora draws views (JSON) as designed, animated pages and gives each one a link. Start by calling ${GUIDE}({"need": "<what you are making>"}): it hands you a recipe (a form, a look, a motion) and usually a start call that renders a working page for you to edit.
+The same answer holds the method: choose the form and look first (the recipe's are the default), build one whole-page \`design\` (React + Tailwind) that reads your queries, render then patch one call at a time with baseVersion, and fix everything status reports.
 Before a design or a story, open the closest example with ${GUIDE}({"file": "examples/…"}), and references/design-canvas.md and references/kit.md.
 Generic tiles, default charts and boxes in rows look machine-made: don't ship them.
-Optional recipes (a form, a look, a motion) are there if you want them: ${GUIDE}({"find": "<what you are making>"}).`;
+If the task needs something no recipe fits, build your own page with render; the guide's method explains how.`;
 
-const DIGEST = `Read ${GUIDE} first if you haven't in this conversation: it holds the method and worked examples. In short: beyond a one-number answer, the view is one section holding one \`design\` item (display "page", React files, data: [queries]) with its own palette, fonts and controls; render the frame, add the rest with patch one call at a time passing baseVersion, then fix every problem status reports. `;
+const DIGEST = `For a recipe and a starter page, call ${GUIDE}({"need": "<what you are making>"}) first if you haven't in this conversation: it also holds the method and worked examples. In short: beyond a one-number answer, the view is one section holding one \`design\` item (display "page", React files, data: [queries]) with its own palette, fonts and controls; render the frame, add the rest with patch one call at a time passing baseVersion, then fix every problem status reports. `;
 
 const DataSchema = z.union([
   z.string(),
@@ -99,15 +99,20 @@ export function createAuroraMcpServer(opts: { baseUrl: string; fetch?: typeof fe
 
   const server = new McpServer({ name: "aurora", version: "0.2.0" }, { instructions: INSTRUCTIONS });
   server.registerTool(GUIDE, {
-    description: `How to make good aurora views: the method, design language, component and kit reference, and worked examples. Call it with no arguments before your first render; it lists the other files, which you open with {"file": "<path>"}. Read-only.`,
+    description: `Start here: call it with {"need": "<what you are making>"} before your first render; it suggests a recipe (form, look, motion) and the call that starts a working page, then gives the method. With no arguments it gives just the method: design language, component and kit reference, worked examples, and the other files, which you open with {"file": "<path>"}. Read-only.`,
     inputSchema: {
+      need: z.string().optional().describe("What you are making, in a few words; returns the best recipe per axis and the next call, then the guide"),
       file: z.enum(GUIDE_PATHS).optional().describe("A file the guide names, e.g. references/kit.md or examples/landing.md; leave out for the main guide"),
       find: z.string().optional().describe("Optional: what you are making, in a few words; returns the recipes (form, look, motion) that fit it"),
       recipe: z.string().optional().describe('Optional: one recipe to open, as "axis/name", e.g. "look/blueprint"'),
     },
-  }, async ({ file, find, recipe }) => {
+  }, async ({ need, file, find, recipe }) => {
     const err = (text: string): ToolResult => ({ content: [{ type: "text", text }], isError: true });
-    if ([file, find, recipe].filter((x) => x !== undefined).length > 1) return err(`Pass only one of file, find or recipe to ${GUIDE}.`);
+    if ([need, file, find, recipe].filter((x) => x !== undefined).length > 1) return err(`Pass only one of need, file, find or recipe to ${GUIDE}.`);
+    if (need !== undefined) {
+      const all = recipes();
+      return { content: [{ type: "text", text: `${forServer(formatPicks(need, findRecipes(all, need, 1), all), hosted)}\n\n---\n\n${mainGuide(hosted)}` }] };
+    }
     if (find !== undefined) {
       const all = recipes();
       return { content: [{ type: "text", text: forServer(formatFind(find, findRecipes(all, find), all), hosted) }] };

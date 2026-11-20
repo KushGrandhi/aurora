@@ -19,6 +19,19 @@ test("SKILL.md stays short: the method, with detail in the files it points to", 
   for (const s of ["## The loop", "## Build a page (the default)", "## Catalog components", "## Art direction, in brief", "## Before you finish"]) expect(skill).toContain(s);
 });
 
+test("SKILL.md puts recipes first: Start from a recipe before the loop; the freedom sentence only under Building your own", () => {
+  for (const text of [skill, generateSkillFiles({ hosted: true })["SKILL.md"]]) {
+    const start = text.indexOf("## Start from a recipe");
+    expect(start).toBeGreaterThan(-1);
+    expect(start).toBeLessThan(text.indexOf("## The loop"));
+    const own = text.indexOf("## Building your own");
+    expect(own).toBeGreaterThan(text.indexOf("## The loop"));
+    expect(text.split("better idea").length).toBe(2);
+    expect(text.indexOf("better idea")).toBeGreaterThan(own);
+    expect(text).toMatch(/1\. \*\*Choose the form, then its look\.\*\*[^\n]*recipe/);
+  }
+});
+
 test("every file SKILL.md or a reference points to is in the skill, and every file is pointed to", () => {
   const mentioned = new Set([...all.matchAll(/`((?:references|examples)\/[\w-]+\.md)`/g)].map((m) => m[1]));
   for (const p of mentioned) expect(Object.keys(files)).toContain(p);

@@ -4,12 +4,18 @@ aurora is a <!--local-->local screen (http://localhost:4317)<!--/local--><!--hos
 
 This file is the whole method. The files under `references/` and `examples/` hold detail; each section below says when to open one.
 
+## Start from a recipe
+
+1. Call `aurora_guide({"need": "<what you are making>"})`. It picks a form, a look and a motion for it and names the next call.
+2. That call is usually `start`: it renders a working page in that look and form. Change its words and data in `content.ts` with `patch` (`editFile`), and keep or drop anything else.
+3. Then carry on from step 4 of the loop. No `start`? Open the recipe it names and build in its look from step 2.
+
 ## The loop
 
 Follow these steps in order, every time.
 
-1. **Choose the form, then its look.** Ask what the reader will do with this (`references/forms.md`): get an answer, understand a finding, watch, explore, compare, try what-ifs, look things up, be persuaded. For a story or an explainer, outline it with `references/story.md`. Then decide its look with `references/design-language.md`. Never default to the look of the last view or the example.
-2. **Build it as a page.** Beyond a one-number answer, the view is one whole-page `design` that reads your queries and owns its layout, type, surface and interactions (**Build a page** below). Catalog components are for a quick answer or a quick look.
+1. **Choose the form, then its look.** The recipe's form and look are the default choice. To choose yourself, ask what the reader will do with this (`references/forms.md`): get an answer, understand a finding, watch, explore, compare, try what-ifs, look things up, be persuaded. For a story or an explainer, outline it with `references/story.md`. Then decide its look with `references/design-language.md`. Never default to the look of the last view or the example.
+2. **Build it as a page.** Beyond a one-number answer, the view is one whole-page `design` that reads your queries and owns its layout, type, surface and interactions (**Build a page** below).
 3. **Render** the frame with `render`: title, one-line summary and sections (with the first item, or with `"items": []`).
 4. **Add** the remaining items with `patch`, **one call at a time**. Each call passes `baseVersion` = the `version` the previous call returned. Two patches sent together collide.
 5. **Check** with `status`. Fix every `error` with a patch, then check again.
@@ -21,7 +27,7 @@ Follow these steps in order, every time.
 
 ## Build a page (the default)
 
-Generic tiles, default charts and tables in boxes look machine-made. A page you design doesn't. Open the example closest to the reader's job (below) and copy how it works, not how it looks:
+Generic tiles and default charts in boxes look machine-made. Open the example closest to the reader's job (below) and copy how it works, not how it looks:
 
 - **The view:** your `datasets`, `queries` and `params` as usual, then one section holding one `design` with `"display": "page"` and `"data": [the queries it reads]`.
 - **Numbers from the queries:** in `App.tsx`, `useQuery("name")` gives a query's rows and updates when params change. Never type a figure from the data.
@@ -55,7 +61,7 @@ Generic tiles, default charts and tables in boxes look machine-made. A page you 
 Before using a component for the first time, read its fields and example in `references/components.md`.
 
 **Examples.** Before a story or a `design`, open the closest one (and, for a design, `references/design-canvas.md` and `references/kit.md`). Copy how it works, never its look: each chose a different one on purpose.
-- Pages from data, each a different job and look; open the closest job, never copy the look: `examples/inspector.md` (one case through its steps), `examples/ranking.md` (rank by your weights), `examples/quakes.md` (scrub time and place), `examples/fieldguide.md` (look up and compare), `examples/dial.md` (a cycle), `examples/water.md` (your own what-if).
+- Pages from data, one job each: `examples/inspector.md` (one case through its steps), `examples/ranking.md` (rank by your weights), `examples/quakes.md` (scrub time and place), `examples/fieldguide.md` (look up and compare), `examples/dial.md` (a cycle), `examples/water.md` (your own what-if).
 - `examples/data-story.md`: a story from data, catalog parts only. `examples/monitor.md`: a monitor, exception first. `examples/tool.md`: a what-if with inputs in the sentence.
 - `examples/cinematic.md`: a dark 3D scene behind the steps that moves with the scroll.
 - `examples/blueprint.md`: a drawing that builds itself, split screen.
@@ -77,14 +83,13 @@ Before using a component for the first time, read its fields and example in `ref
 
 - Every id (view, section, item, query, dataset) matches `^[A-Za-z_]\w*$` and is unique in the view. Patches find things by id, so keep ids stable.
 - The screen reads like an article: the view `title` and `summary` are the page headline (on a hero they sit on the stage), and each section `title` is a large heading. Write headlines that say the point ("East leads, barely"), not labels ("Data").
-- **Everything is linked.** Pointing at a value anywhere (a bar, a row, a part in a design) lights it up in every item. Use the same names across items (the chart's category, the table's column, the design's part) and in prose.
+- **Everything is linked.** Pointing at a value anywhere (a bar, a row, a part in a design) lights it up in every item. Use the same names across items and in prose.
 - `fonts` (optional): `{"display": "Fraunces", "body": "Inter", "mono": "JetBrains Mono"}`, any Google Fonts families by exact name, for the headline and headings, the prose and the code, on the screen and in designs. Choose them with the look (`references/design-language.md`).
 - `palette` (optional): `{"page": "#hex", "ink": "#hex", "accent": "#hex", "series": ["#hex", …]}` sets the whole stage from its subject (`page` background, `ink` text); everything follows it. See `references/design-language.md`.
 - `immersive: true` (view) makes one designed page: full-screen opening, edge-to-edge sections. Sections can then take `height: "screen"`, `background` (`page`, `surface`, `ink`, `accent`) and `layout: "reel"` (panels sliding sideways); see `references/story.md`.
 - `recipe` (optional): `{"form": "story", "look": "blueprint"}` only labels the page; nothing else reads it.
 - `layout: "grid"` places items on 12 columns with `span`. `layout: "tabs"` shows each item as a tab named by its `title`.
 - `layout: "story"` is a guided explanation, the best way to explain a process: the **first item stays pinned** (a design, a chart, a diagram) while the other items scroll past as steps. Each step can carry `"story": {"focus": "compression", "state": {"phase": 1}}`: when it reaches the middle of the screen, `focus` lights that value up across the view and `state` reaches a design as `aurora.story.state` (kit: `useStory()`). Steps are two or three sentences; between them the design hears a continuous position (kit `useScroll`).
-- A section may start with `"items": []`; you fill it with patches.
 - `c.type` picks the component. All other fields of `c` belong to that component.
 
 ## Patch ops
@@ -112,7 +117,7 @@ A patch is a list of ops. They apply together or not at all, and a bad op names 
 
 Each view gets its own look; the full method is in `references/design-language.md`. These matter most:
 
-1. **Decide a direction from the subject** before building: its world, a mood, a genre to borrow from, colours, type, motion. Don't repeat the example's look or your last view's.
+1. **Decide a direction from the subject** before building: its world, a mood, a genre to borrow from, colours, type, motion.
 2. **Set the stage with the `palette` and `fonts`** (any Google Fonts families), drawn from the subject, and a surface that fits it.
 3. **Colours come from the palette.** In a design, `bg-page`, `text-ink`, `text-muted`, `ring-hair`, `bg-accent`, `var(--s1)`… follow it and the theme. Raw colours only when the view sets `palette.page` (the stage is then fixed); never `dark:`.
 4. **Contrast in scale.** One enormous headline or number, the main visual full screen or edge to edge, then quiet body text. Never a small visual boxed in a card among small boxes.
@@ -129,16 +134,14 @@ Each view gets its own look; the full method is in `references/design-language.m
 Every result carries `problems`: `{itemId?, severity, message, hint?}`.
 - `error`: the item failed. Read the message (design errors include `file:line:col`), fix it with `editFile`, `update` or `replace`, and check `status` again.
 - `warning`: it rendered, but something needs attention: a missing media file, or a design check (`design: text overflows…`, `design: the drawing is flat…`, `design: a 3D scene is shown in a card…`). Fix design warnings the way the message says.
-- `unverified`: no screen has drawn and checked it yet. Not a failure; for a `design`, check `status` again in a few seconds.
 
-## Recipes (optional)
+## Building your own
 
-- `aurora_guide({"find": "<what you are making>"})` suggests a form, a look and a motion for it.
+Recipes and starters are options; build from scratch whenever you have a better idea. The loop, **Build a page** and the examples are how.
+
+- `aurora_guide({"find": "<what you are making>"})` ranks the forms, looks and motions that fit, and lists the rest of each axis.
 - `aurora_guide({"recipe": "look/blueprint"})` opens one; a look with a starter names the `start` call that renders it.
-
 <!--local-->- If the aurora skill folder is installed, `recipes/index.md` lists them.<!--/local-->
-
-Recipes and starters are options; build from scratch whenever you have a better idea.
 
 <!--local-->## Without the MCP tools
 
@@ -151,8 +154,8 @@ Go through every line. Fix what fails, then check `status` once more.
 - [ ] `status` shows no `error` and no `design:` warning.
 <!--local-->- [ ] You looked at the latest version with `look` (desktop and phone) and fixed what you saw:<!--/local--><!--hosted-->- [ ] You re-read every design file for the desktop and phone layouts and fixed what you found:<!--/hosted--> nothing cut off, overlapping, too small or spilling sideways on a phone.
 - [ ] The form fits the reader's job (`references/forms.md`); a story has a hook, one idea per beat, a signature moment and an ending.
-- [ ] The look was chosen for this subject: a `palette` (stage, accent, series), type and motion that fit it, and it doesn't copy the example's or the last view's look.
-- [ ] A physical mechanism is a 3D `aurora/kit` scene pinned in a `story` section with steps that drive it (or a `hero`), not a flat drawing in a card, and the view has a `palette` from its subject.
+- [ ] The look was chosen for this subject: a `palette` (stage, accent, series), type and motion that fit it, not the example's or the last view's.
+- [ ] A physical mechanism is a 3D `aurora/kit` scene pinned in a `story` section with steps that drive it (or a `hero`), not a flat drawing in a card.
 - [ ] Beyond a one-number answer, the view is a page `design` that reads the queries, with a surface and controls the job needs.
 - [ ] Raw colours only if the view sets `palette.page`; otherwise tokens.
 - [ ] Nothing animated or absolutely positioned overlaps text.

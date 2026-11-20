@@ -1,4 +1,5 @@
 import type { Axis, Recipe } from "./load.ts";
+import { hasStarter } from "./start.ts";
 
 export type Pick = { recipe: Recipe; score: number; why: string };
 export const DEFAULTS: Record<Axis, string> = { form: "explainer", look: "editorial-paper", motion: "fluid" };
@@ -95,5 +96,29 @@ export function formatFind(need: string, picks: Record<Axis, Pick[]>, all: Recip
   for (const r of matched) for (const p of r.pairs) if (ids.has(p) && p !== id(r)) combos.add([id(r), p].sort().join(" + "));
   if (combos.size) lines.push(`Combines well: ${[...combos].map((c) => c.split(" + ").map((x) => `\`${x}\``).join(" + ")).join("; ")}`, "");
   lines.push('These are options. Open one with aurora_guide({"recipe": "axis/name"}), or build your own way if you have a better idea.');
+  return lines.join("\n");
+}
+
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/**
+ * The compact top block of aurora_guide({need}): the best pick per axis (an unmatched axis shows its default and says
+ * so), then the next call. That is `start` with the picked look and form when the look has a starter and the form a
+ * skeleton; otherwise the recipe call for the picked look. No "Also on this axis" lists; under 1,500 characters.
+ */
+export function formatPicks(need: string, picks: Record<Axis, Pick[]>, all: Recipe[]): string {
+  const lines = [`Recipes for: ${clip(need.trim().replace(/\s+/g, " "), 120) || "(no requirement given)"}`];
+  for (const axis of AXES) {
+    const p = picks[axis]?.[0];
+    if (p) lines.push(`- \`${id(p.recipe)}\` — ${clip(p.recipe.title, 60)}: ${clip(p.why, 120)}`);
+  }
+  const look = picks.look?.[0]?.recipe;
+  const form = picks.form?.[0]?.recipe;
+  if (look && form && hasStarter(look) && all.some((r) => r.axis === "form" && r.name === form.name && r.files["Body.tsx"])) {
+    lines.push("", `Next: start({"look": "${look.name}", "form": "${form.name}", "viewId": "<id>", "title": "<title>"}) renders a working page in this look and form. Then change its words and data in content.ts with patch (editFile), and carry on from step 4 of the loop below.`);
+  } else if (look) {
+    lines.push("", `Next: aurora_guide({"recipe": "${id(look)}"}) explains this look; build the page in it with render, following the loop below.`);
+  }
+  lines.push("These are suggestions, not rules: if the task needs something they don't fit, build your own (the guide below explains how).");
   return lines.join("\n");
 }

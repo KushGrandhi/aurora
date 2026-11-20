@@ -92,11 +92,15 @@ test("look returns each picture as an image the model sees, with its caption", a
 
 const text = (r: unknown) => ((r as { content: unknown }).content as { text: string }[]).map((c) => c.text).join("\n");
 
-test("server instructions tell the agent to read the guide first", async () => {
+test("server instructions lead with recipes: need and start in the first two sentences, build your own last", async () => {
   const { client } = await connect(() => ({ body: {} }));
-  expect(client.getInstructions()).toContain("call aurora_guide with no arguments");
+  const ins = client.getInstructions()!;
+  const firstTwo = ins.split(/(?<=\.)\s+/).slice(0, 2).join(" ");
+  expect(firstTwo).toContain('aurora_guide({"need"');
+  expect(firstTwo).toContain("start");
+  expect(ins.trim().split("\n").at(-1)).toContain("build your own");
   const render = (await client.listTools()).tools.find((t) => t.name === "render")!;
-  expect(render.description).toMatch(/^Read aurora_guide first/);
+  expect(render.description!.split(/(?<=\.)\s+/)[0]).toContain('aurora_guide({"need"');
 });
 
 test("aurora_guide with no file gives the method and lists every other file", async () => {
@@ -139,7 +143,7 @@ test("a render with problems points at the guide; a clean one doesn't", async ()
   expect(text(await client.callTool({ name: "render", arguments: { view } }))).not.toContain("aurora_guide");
 });
 
-test("the render tool's description and input schema are byte-identical to before recipes", async () => {
+test("the render tool's input schema is byte-identical to before recipes; its description opens with the recipe pointer (Task 11)", async () => {
   const { readFileSync } = await import("node:fs");
   const before = JSON.parse(readFileSync(new URL("./fixtures/render-tool.json", import.meta.url), "utf8"));
   for (const hosted of [false, true]) {
@@ -156,21 +160,69 @@ const STARTERS = ["editorial-paper", "blueprint", "seismograph"];
 const guide = (client: Client, args: Record<string, unknown>) =>
   client.callTool({ name: "aurora_guide", arguments: args }).catch((e: Error) => ({ isError: true, content: [{ text: e.message }] }));
 
-test("aurora_guide with no arguments adds the optional recipes section and stays under 20,000 characters", async () => {
+test("aurora_guide with no arguments: recipes first, building your own later, under 20,000 characters", async () => {
   for (const hosted of [false, true]) {
     const { client } = await connect(() => ({ body: {} }), { hosted });
     const t = text(await guide(client, {}));
-    expect(t).toContain("## Recipes (optional)");
-    expect(t).toContain("Recipes and starters are options; build from scratch whenever you have a better idea.");
-    expect(t).toContain('aurora_guide({"find"');
-    expect(t).toContain('aurora_guide({"recipe"');
+    expect(t.indexOf("## Start from a recipe")).toBeGreaterThan(-1);
+    expect(t.indexOf("## Start from a recipe")).toBeLessThan(t.indexOf("## The loop"));
+    expect(t).toContain('aurora_guide({"need"');
+    expect(t).not.toContain("## Recipes (optional)");
+    const own = t.indexOf("## Building your own");
+    expect(own).toBeGreaterThan(t.indexOf("## The loop"));
+    expect(t.indexOf("Recipes and starters are options; build from scratch whenever you have a better idea.")).toBeGreaterThan(own);
+    expect(t.indexOf("better idea")).toBeGreaterThan(own);
+    expect(t.indexOf('aurora_guide({"find"')).toBeGreaterThan(own);
+    expect(t.indexOf('aurora_guide({"recipe"')).toBeGreaterThan(own);
     expect(t.length).toBeLessThan(20_000);
   }
 });
 
-test("server instructions mention the optional recipes", async () => {
+test("aurora_guide with no arguments is exactly the guide (SKILL.md for this server, then the file index), no top block", async () => {
+  const { generateSkillFiles } = await import("../src/skill.ts");
+  for (const hosted of [false, true]) {
+    const { client } = await connect(() => ({ body: {} }), { hosted });
+    const t = text(await guide(client, {}));
+    const skill = generateSkillFiles({ hosted, maxRows: 12 })["SKILL.md"].replace(/^---\n[\s\S]*?\n---\n+/, "");
+    expect(t.startsWith(`${skill}\n\n## Files in this guide\n`)).toBe(true);
+    expect(t).not.toContain("Recipes for:");
+  }
+});
+
+test("aurora_guide({need}) leads with a short top block of picks and the next call, then the whole guide", async () => {
+  for (const hosted of [false, true]) {
+    const { client } = await connect(() => ({ body: {} }), { hosted });
+    const main = text(await guide(client, {}));
+    const r = await guide(client, { need: "ukulele riff trainer" });
+    expect(r.isError).toBeFalsy();
+    const t = text(r);
+    expect(t.endsWith(main)).toBe(true);
+    const top = t.slice(0, t.length - main.length);
+    expect(top.length).toBeLessThan(1500);
+    expect(t.startsWith("Recipes for: ukulele riff trainer")).toBe(true);
+    for (const axis of ["form", "look", "motion"]) expect(top.match(new RegExp(`^- \`${axis}/`, "gm"))?.length).toBe(1);
+    expect(top).toMatch(/start\(|aurora_guide\(\{"recipe"/);
+    expect(top).not.toContain("Also on this axis");
+    expect(t.length).toBeLessThan(20_000);
+    if (hosted) for (const bad of FORBID) expect(top).not.toMatch(bad);
+  }
+});
+
+test("aurora_guide refuses need combined with file, find or recipe", async () => {
   const { client } = await connect(() => ({ body: {} }));
-  expect(client.getInstructions()).toContain('Optional recipes (a form, a look, a motion) are there if you want them: aurora_guide({"find": "<what you are making>"}).');
+  for (const other of [{ file: "references/kit.md" }, { find: "x" }, { recipe: "look/blueprint" }]) {
+    const r = await guide(client, { need: "a landing page", ...other });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toMatch(/only one/i);
+  }
+});
+
+test("hosted no-argument guide passes the hosted forbid list in its recipe sections", async () => {
+  const { client } = await connect(() => ({ body: {} }), { hosted: true });
+  const t = text(await guide(client, {}));
+  const start = t.slice(t.indexOf("## Start from a recipe"), t.indexOf("## The loop"));
+  const own = t.slice(t.indexOf("## Building your own"), t.indexOf("## Before you finish"));
+  for (const bad of FORBID) { expect(start).not.toMatch(bad); expect(own).not.toMatch(bad); }
 });
 
 test("aurora_guide find ranks recipes and says they are options", async () => {

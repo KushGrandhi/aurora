@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { DEFAULTS, findRecipes, formatFind } from "../src/recipes/find.ts";
+import { DEFAULTS, findRecipes, formatFind, formatPicks } from "../src/recipes/find.ts";
 import type { Axis } from "../src/recipes/load.ts";
 import { FIXTURES as all } from "./fixtures/recipe-fixtures.ts";
 import { recipes } from "../src/recipes/load.ts";
@@ -145,5 +145,47 @@ describe("findRecipes on the real built-in recipes", () => {
   test("held-out needs: at least 9 of 15 in the top 3", () => {
     const misses = HELDOUT.filter(([n, a, e]) => !pick(n, a).includes(e)).map(([n, a, e]) => `${n} -> ${a}/${e} got ${pick(n, a).join(", ")}`);
     expect(HELDOUT.length - misses.length, misses.join("\n")).toBeGreaterThanOrEqual(9);
+  });
+});
+
+describe("formatPicks (the compact top block for aurora_guide({need}))", () => {
+  const real = recipes();
+  test("one pick per axis, no axis lists, a start call when the look has a starter and the form a skeleton", () => {
+    const need = "technical drawing of how a bridge is built, explained step by step";
+    const picks = findRecipes(real, need, 1);
+    const out = formatPicks(need, picks, real);
+    for (const axis of ["form", "look", "motion"] as const) expect(out).toContain(`\`${axis}/${picks[axis][0].recipe.name}\` — ${picks[axis][0].recipe.title}: `);
+    expect(out).not.toContain("Also on this axis");
+    expect(picks.look[0].recipe.name).toBe("blueprint");
+    expect(out).toContain(`start({"look": "blueprint", "form": "${picks.form[0].recipe.name}", "viewId": "<id>", "title": "<title>"})`);
+    expect(out.length).toBeLessThan(1500);
+  });
+  test("a look without a starter gets the recipe call for that look", () => {
+    const need = "kids explainer about the moon landing, playful";
+    const picks = findRecipes(real, need, 1);
+    expect(picks.look[0].recipe.name).toBe("picture-book");
+    const out = formatPicks(need, picks, real);
+    expect(out).toContain('aurora_guide({"recipe": "look/picture-book"})');
+    expect(out).not.toContain("start(");
+  });
+  test("a form without a skeleton gets the recipe call for the look", () => {
+    const need = "rank laptops by what I care about, technical blueprint schematic";
+    const picks = findRecipes(real, need, 1);
+    expect(picks.form[0].recipe.name).toBe("ranking");
+    expect(picks.look[0].recipe.name).toBe("blueprint");
+    const out = formatPicks(need, picks, real);
+    expect(out).toContain('aurora_guide({"recipe": "look/blueprint"})');
+    expect(out).not.toContain("start(");
+  });
+  test("an axis with no match falls back to its default and says so", () => {
+    const need = "zzqx";
+    const out = formatPicks(need, findRecipes(real, need, 1), real);
+    for (const axis of ["form", "look", "motion"] as const) expect(out).toContain(`\`${axis}/${DEFAULTS[axis]}\``);
+    expect(out.match(/default; nothing matched/g)?.length).toBe(3);
+  });
+  test("under 1,500 characters for a huge need and long pack titles", () => {
+    const need = Array.from({ length: 400 }, (_, i) => `word${i} technical drawing scroll kids`).join(" ");
+    const big = real.map((r) => ({ ...r, title: r.title + " very long title".repeat(30) }));
+    expect(formatPicks(need, findRecipes(big, need, 1), big).length).toBeLessThan(1500);
   });
 });

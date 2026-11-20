@@ -118,6 +118,7 @@ Kush: "EVERything is amazing, but it should be an option and way of doing things
 - **What a recipe pack may contain (my call):** markdown plus starter or skeleton design files that use only kit parts and libraries already bundled. Packs never bring code that has to be bundled at runtime. The operator sets the pack folder: one per server, with no per-user packs on hosted. Hosted and local load packs the same way.
 - **The eval runs where Kush's agents run (my call).** That is hosted aurora over MCP, with no `look` tool and inline data only. Haiku runs through Claude Code with the local skill removed, and the local model runs through opencode on anchor. Data requests come with small inline datasets in the prompt.
 - **The discriminator review is an independent agent, not a gate for Kush** (his standing rule). It runs before new libraries, the ranking method and the `start` tool are built, and its verdict and evidence are recorded in the plan.
+- **Placement: recipes first, building your own later (Kush, 2026-11-19).** Small models read only the first few sentences, so recipes lead the server instructions and the opening of the guide: `aurora_guide({"need": …})` returns the best recipe per axis and the next call (usually `start`) above the guide. Building your own is described later, for models that read further and only when the task needs it. Nothing enforces either: no check or error requires a recipe, and the no-argument guide is still the plain method.
 
 ## Left to the builder
 
