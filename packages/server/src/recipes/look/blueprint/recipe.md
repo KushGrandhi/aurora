@@ -22,7 +22,7 @@ Something **built, assembled or engineered**: a bridge, a building, a circuit, a
 
 **Fonts:** mono for display and labels, a plain sans for reading: `"fonts": { "display": "IBM Plex Mono", "body": "IBM Plex Sans", "mono": "IBM Plex Mono" }`. Alternatives: Space Mono, JetBrains Mono.
 
-**Surface:** `Surface kind="blueprint"` (the drafting grid), or a drawn 20px grid pattern in `var(--line)` inside the SVG.
+**Surface:** `Surface kind="blueprint" scrim="all"` (the drafting grid; the scrim keeps text over it legible), or a drawn 20px grid pattern in `var(--line)` inside the SVG.
 
 **Materials:** line, not fill. Parts are 1.5px strokes in `var(--ink)` with a faint fill (`color-mix(in oklab, var(--ink), transparent 92%)`); the important part in the accent. In 3D, `Glass` shells and wireframe-like `Metal` read as a model on the drafting table.
 

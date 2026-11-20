@@ -76,6 +76,8 @@ export const ViewSchema = z.looseObject({
   fonts: FontsSchema.optional(),
   /** One designed page instead of an article: edge-to-edge sections, aurora's controls tucked away, a full-screen opening. A hero design implies it. */
   immersive: z.boolean().optional(),
+  /** Which recipes the page was built from. A label only: nothing reads it yet. */
+  recipe: z.object({ form: z.string().optional(), look: z.string().optional(), motion: z.string().optional() }).optional(),
   sections: z.array(SectionSchema),
 });
 export type View = z.infer<typeof ViewSchema>;

@@ -10,7 +10,7 @@ export default function App() {
   const cell = "border-l border-line px-3 py-2 first:border-l-0";
   return (
     <div className="relative min-h-screen bg-page font-body text-ink">
-      <Surface kind="blueprint" />
+      <Surface kind="blueprint" scrim="all" />
       <div className="relative p-3 md:p-5">
         <div className="min-h-[calc(100vh-2.5rem)] border border-line">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2 font-mono text-xs uppercase tracking-[0.2em] text-ink-2">

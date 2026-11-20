@@ -302,6 +302,20 @@
             "immersive": {
               "type": "boolean"
             },
+            "recipe": {
+              "type": "object",
+              "properties": {
+                "form": {
+                  "type": "string"
+                },
+                "look": {
+                  "type": "string"
+                },
+                "motion": {
+                  "type": "string"
+                }
+              }
+            },
             "sections": {
               "type": "array",
               "items": {
@@ -788,6 +802,20 @@
             },
             "immersive": {
               "type": "boolean"
+            },
+            "recipe": {
+              "type": "object",
+              "properties": {
+                "form": {
+                  "type": "string"
+                },
+                "look": {
+                  "type": "string"
+                },
+                "motion": {
+                  "type": "string"
+                }
+              }
             },
             "sections": {
               "type": "array",

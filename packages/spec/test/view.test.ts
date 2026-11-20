@@ -66,3 +66,20 @@ test("compact is for grid and tabs; unknown or misplaced fields come back named,
   expect(probs).toContainEqual(expect.stringMatching(/item "a" has no field "background"; background belongs on a section/));
   expect(unknownFields(v([{ id: "g", layout: "grid", items: [] }]))).toEqual([]);
 });
+
+test("a view can carry an optional recipe label; a bad one is one problem; an old view parses as before", async () => {
+  const { unknownFields, stripUnknown } = await import("../src/index.ts");
+  const base = { v: 2, id: "x", title: "x", sections: [{ id: "g", layout: "grid", items: [{ id: "a", c: { type: "text", md: "x" } }] }] };
+  const ok = ViewSchema.safeParse({ ...base, recipe: { look: "blueprint" } });
+  expect(ok.success).toBe(true);
+  expect(unknownFields({ ...base, recipe: { look: "blueprint" } })).toEqual([]);
+  expect(stripUnknown(ok.data!).recipe).toEqual({ look: "blueprint" });
+  const bad = ViewSchema.safeParse({ ...base, recipe: { look: 3 } });
+  expect(bad.success).toBe(false);
+  expect(bad.error!.issues).toHaveLength(1);
+  expect(bad.error!.issues[0].path).toEqual(["recipe", "look"]);
+  const old = ViewSchema.parse(structuredClone(base));
+  expect(old).toEqual(base);
+  expect("recipe" in old).toBe(false);
+  expect(stripUnknown(old)).toEqual(base);
+});
