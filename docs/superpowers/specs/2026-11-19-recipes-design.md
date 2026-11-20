@@ -108,6 +108,8 @@ Kush: "EVERything is amazing, but it should be an option and way of doing things
 - **The order of work (my call):**
   1. The foundation in the kit, recipe packaging, discovery, the SKILL.md rewrite, and the existing forms and looks turned into recipes.
   2. Four new looks chosen to stretch different parts of the kit: Fluid (Apple default), Paper Cut-out, Low-Poly Neon 3D and Silent Film. Then a Haiku eval.
+
+  **Correction (Kush, 2026-11-19):** step 1 shipped plumbing and prose recipes over the old kit, which is backwards. Elements come first: build each style's UX elements as real kit parts, then write recipes as compositions of them (plan `2026-11-19-recipes-b-elements.md`). Nothing is pushed until Kush has seen the work.
   3. The remaining reel looks, guided by what the eval showed.
 
   The drop-in pack folder comes in step 1 because it is only a loader.
