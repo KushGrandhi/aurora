@@ -3,6 +3,8 @@ import { homedir } from "node:os";
 import path from "node:path";
 import { generateSkillFiles } from "./skill.ts";
 
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+
 /** `aurora skill [--out <dir>] [--from <url>]`: write the skill folder, from this build or from the server at <url> (key from env AURORA_KEY). */
 export async function writeSkill(argv: string[], env: NodeJS.ProcessEnv = process.env): Promise<void> {
   const arg = (flag: string) => { const i = argv.indexOf(flag); return i >= 0 && argv[i + 1] ? argv[i + 1] : undefined; };
@@ -14,7 +16,19 @@ export async function writeSkill(argv: string[], env: NodeJS.ProcessEnv = proces
   const from = arg("--from");
   if (from) {
     const base = from.replace(/\/+$/, "");
-    const res = await fetch(`${base}/api/skill`, { headers: env.AURORA_KEY ? { authorization: `Bearer ${env.AURORA_KEY}` } : {} });
+    let url: URL;
+    try { url = new URL(`${base}/api/skill`); } catch {
+      console.error(`aurora skill: --from ${from} is not a URL`);
+      process.exitCode = 1;
+      return;
+    }
+    // The key goes in a header: never send it in clear text off this machine.
+    if (env.AURORA_KEY && url.protocol === "http:" && !LOOPBACK.has(url.hostname)) {
+      console.error(`aurora skill: refusing to send AURORA_KEY over plain http to ${url.host}; use an https:// URL (http is allowed only for localhost, 127.0.0.1 or ::1)`);
+      process.exitCode = 1;
+      return;
+    }
+    const res = await fetch(url, { headers: env.AURORA_KEY ? { authorization: `Bearer ${env.AURORA_KEY}` } : {} });
     if (res.status !== 200) {
       console.error(`aurora skill: ${res.status} from ${from}`);
       process.exitCode = 1;

@@ -340,6 +340,38 @@ test("aurora skill --from writes what /api/skill serves; a failing server leaves
   await expect(stat(out2)).rejects.toThrow();
 });
 
+test("aurora skill --from never sends AURORA_KEY over plain http off this machine", async () => {
+  const { writeSkill } = await import("../src/skillCli.ts");
+  const { stat } = await import("node:fs/promises");
+  const { vi } = await import("vitest");
+  const KEY = "sk-secret-123";
+  const fetchSpy = vi.spyOn(globalThis, "fetch");
+  const errs: string[] = [];
+  const spy = vi.spyOn(console, "error").mockImplementation((m) => { errs.push(String(m)); });
+  const out = path.join(dir, "never-http");
+  try {
+    for (const from of ["http://example.com", "http://10.0.0.5:4391/", "http://[::2]:80"]) {
+      errs.length = 0;
+      process.exitCode = 0;
+      await writeSkill(["--out", out, "--from", from], { AURORA_KEY: KEY });
+      expect(process.exitCode, from).toBe(1);
+      expect(errs).toHaveLength(1);
+      expect(errs[0]).toMatch(/refusing to send AURORA_KEY over plain http.*https:\/\//);
+      expect(errs[0]).not.toContain(KEY);
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+  } finally { spy.mockRestore(); fetchSpy.mockRestore(); process.exitCode = 0; }
+  await expect(stat(out)).rejects.toThrow();
+  // loopback over http, and any host without a key, are still allowed
+  srv = await start();
+  const port = new URL(srv.url).port;
+  for (const host of ["127.0.0.1", "localhost", "[::1]"]) {
+    const o = path.join(dir, "ok-" + host.replace(/\W/g, ""));
+    try { await writeSkill(["--out", o, "--from", `http://${host}:${port}`], { AURORA_KEY: KEY }); } catch (e) { if (host !== "[::1]") throw e; continue; }
+    expect((await stat(path.join(o, "SKILL.md"))).isFile()).toBe(true);
+  }
+});
+
 test("aurora skill --from validates every file before writing any", async () => {
   const { writeSkill } = await import("../src/skillCli.ts");
   const { stat } = await import("node:fs/promises");
