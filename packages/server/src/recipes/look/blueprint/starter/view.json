@@ -1,0 +1,37 @@
+{
+  "v": 2,
+  "id": "__ID__",
+  "title": "__TITLE__",
+  "summary": "__SUMMARY__",
+  "palette": {
+    "page": "#0f2a4a",
+    "ink": "#e8eef6",
+    "accent": "#ffd166"
+  },
+  "fonts": {
+    "display": "IBM Plex Mono",
+    "body": "IBM Plex Sans",
+    "mono": "IBM Plex Mono"
+  },
+  "sections": [
+    {
+      "id": "main",
+      "layout": "grid",
+      "items": [
+        {
+          "id": "page",
+          "span": 12,
+          "c": {
+            "type": "design",
+            "framework": "react",
+            "display": "page",
+            "files": {
+              "App.tsx": "__FILE__",
+              "Body.tsx": "__BODY__"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
