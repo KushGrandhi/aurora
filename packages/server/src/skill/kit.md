@@ -62,7 +62,7 @@ Apple-style pieces for tool, settings and product pages, built on the parts abov
 
 | Export | Use |
 |---|---|
-| `Display` | `<Display size="hero">Sound, shaped around you.</Display>`: type with size-specific tracking and line height. `size`: `hero` (56–80px, −0.03em, h1), `title` (h2), `headline` (h3), `body` (17px), `caption` (13px, +0.01em); `as` overrides the tag; `className` overrides colour and spacing. Headings wrap balanced. Use it for every heading so big type never looks loose. |
+| `Display` | `<Display size="hero">Sound, shaped around you.</Display>`: type with size-specific tracking and line height. `size`: `hero` (40px on a phone, 56px from ~670px wide, up to 80px; −0.03em, h1), `title` (h2), `headline` (h3), `body` (17px), `caption` (13px, +0.01em); `as` overrides the tag; `className` overrides colour and spacing. Headings wrap balanced. Use it for every heading so big type never looks loose. |
 | `Segmented` | `<Segmented value={v} onChange={setV} options={[{ value: "day", label: "Day" }, …]} label="Range" />`: two to five choices; the raised thumb slides under the choice on a spring. Arrow keys move it. |
 | `Toggle` | `<Toggle label="Wi-Fi" on={on} onChange={setOn} />`: a full-width row with its label and a switch. Click, Space, or drag the knob (it follows the pointer). Stack them in a `Card` for a settings group. |
 | `Card` | `<Card className="p-6">…</Card>`: a rounded material card (blur, bright top edge, soft shadow, no border). With `onPress` it is a button: lifts on hover, gives on pointer-down, Enter or Space presses it. Don't nest other controls in a pressable card. |

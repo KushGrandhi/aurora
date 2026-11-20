@@ -123,7 +123,7 @@ const FLUID_CSS = `@layer components {
 .dark { --kit-edge: rgba(255,255,255,.12); --kit-card-shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.45); --kit-lift-shadow: 0 2px 4px rgba(0,0,0,.4), 0 16px 40px rgba(0,0,0,.6); --kit-track: color-mix(in srgb, var(--ink) 12%, transparent); --kit-thumb: color-mix(in srgb, var(--ink) 22%, var(--surface)); --kit-switch-off: color-mix(in srgb, var(--ink) 24%, transparent); }
 .kit-focus:focus { outline: none; }
 .kit-focus:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.kit-d { margin: 0; font-optical-sizing: auto; }
+.kit-d { margin: 0; font-optical-sizing: auto; overflow-wrap: break-word; hyphens: auto; }
 .kit-d-hero { font: 700 clamp(40px, 6vw + 16px, 80px)/1.05 var(--aurora-display); letter-spacing: -0.03em; color: var(--ink); text-wrap: balance; }
 .kit-d-title { font: 600 clamp(28px, 2vw + 20px, 34px)/1.12 var(--aurora-display); letter-spacing: -0.02em; color: var(--ink); text-wrap: balance; }
 .kit-d-headline { font: 600 22px/1.25 var(--aurora-display); letter-spacing: -0.01em; color: var(--ink); text-wrap: balance; }

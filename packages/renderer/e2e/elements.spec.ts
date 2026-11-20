@@ -321,9 +321,10 @@ test("Toggle works by click, by dragging the knob past halfway (it follows the p
   // past halfway: on, and the knob's left edge follows the pointer 1:1 while held
   await page.mouse.move(x, y);
   await page.mouse.down();
+  await page.waitForTimeout(300); // the knob has widened
   await page.mouse.move(x + 8, y, { steps: 4 });
   const mid = (await knob.boundingBox())!;
-  expect(Math.abs(mid.x - (k.x + 8))).toBeLessThan(2);
+  expect(Math.abs(mid.x - (k.x + 8))).toBeLessThan(1); // 1:1 even while wide
   await page.mouse.move(x + 15, y, { steps: 4 });
   await page.mouse.up();
   await expect(v).toHaveText("true");
@@ -334,6 +335,25 @@ test("Toggle works by click, by dragging the knob past halfway (it follows the p
   await page.mouse.down();
   await page.mouse.move(k2.x + k2.width / 2 - 15, y, { steps: 5 });
   await page.mouse.up();
+  await expect(v).toHaveText("false");
+
+  // released outside the frame (no pointerup reaches it): coming back with no buttons ends the drag
+  await page.waitForTimeout(500);
+  const k3 = (await knob.boundingBox())!;
+  const frameBox = (await page.locator('[data-item="d"] iframe').boundingBox())!;
+  await page.mouse.move(k3.x + k3.width / 2, y);
+  await page.mouse.down();
+  await page.waitForTimeout(300);
+  await page.mouse.move(k3.x + k3.width / 2 + 5, y, { steps: 3 });
+  await page.mouse.move(k3.x + k3.width / 2 + 5, frameBox.y - 40, { steps: 2 }); // out of the frame, above it
+  await page.mouse.up();
+  await page.mouse.move(k3.x + k3.width / 2 + 5, y, { steps: 3 }); // back over the switch, no buttons held
+  await expect.poll(async () => Math.round((await knob.boundingBox())!.width)).toBe(27); // no longer held wide
+  await page.waitForTimeout(400);
+  const rest = (await knob.boundingBox())!.x;
+  await page.mouse.move(k3.x + 60, y, { steps: 4 }); // a later hover
+  await page.waitForTimeout(200);
+  expect(Math.abs((await knob.boundingBox())!.x - rest)).toBeLessThan(0.5); // doesn't follow it
   await expect(v).toHaveText("false");
 
   await sw.focus();

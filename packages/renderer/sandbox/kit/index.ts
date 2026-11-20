@@ -17,4 +17,5 @@ export { SPRINGS, project, rubberband, relativeVelocity, nearest } from "./fluid
 export { Draggable, Press, Materialize, Pane, useFluid } from "./fluid-parts.tsx";
 export { useStepped, Boil, Grain } from "./effects.tsx";
 export { Display } from "./type.tsx";
-export { Segmented, Toggle, Sheet, Counter, Card } from "./controls-fluid.tsx";
+export { Segmented, Toggle, Counter, Card } from "./controls-fluid.tsx";
+export { Sheet } from "./sheet.tsx";
