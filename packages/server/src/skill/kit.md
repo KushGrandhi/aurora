@@ -56,6 +56,16 @@ Physical, interruptible motion for designs that are meant to be touched. None of
 | `Pane` | `<Pane level="regular" className="rounded-2xl p-4">…</Pane>`: a frosted material that blurs what is behind it. `level`: `thin`, `regular`, `thick`. Solid when the reader asks for less transparency. |
 | `useFluid` | `const { reduced, spring } = useFluid()`: `transition={spring("snappy")}` for your own `motion` elements; under reduced motion it is instant. Presets: `default`, `momentum`, `snappy`, `gentle` (also `SPRINGS`). |
 
+## Texture and stepped time (optional)
+
+Shared effects for a hand-made or projected-film look. Use them when the style calls for it, not as decoration on every page.
+
+| Export | Use |
+|---|---|
+| `useStepped` | `const { frame, t, jitter } = useStepped(12, { jitter: 0.5 })`: time that ticks at a frame rate instead of gliding (12 fps is stop-motion "on twos", 18 is old film). `frame` counts ticks, `t` is seconds. `jitter(seed)` gives `[dx, dy, rot]` (px, px, degrees) that holds for one frame and changes on the next, so a piece looks re-placed by hand: `const [dx, dy, r] = jitter(i)` then `transform: translate(${dx}px, ${dy}px) rotate(${r}deg)`. Use a different seed per piece. Every `useStepped` at the same fps ticks together. Paused, with zero jitter, under reduced motion. |
+| `Boil` | `<Boil amount={1.5}><svg>…</svg></Boil>`: hand-drawn line boil, the lines wobble as if redrawn each frame (`fps`, default 12). `amount` is the wobble in px. **Small things only** (an illustration, an icon, a heading): it re-rasterises what it wraps on every frame, so never wrap a section, a chart or the page. Still under reduced motion. |
+| `Grain` | `<Grain tone="warm" />` anywhere in the design: soft film grain over the whole page, re-drawn at 18 fps. One canvas however many you add (the last one sets the options). `opacity` default 0.05, capped at 0.08; `tone`: `warm`, `cool`, `mono`. It never takes clicks. A still frame under reduced motion. |
+
 `Reveal` and `Stagger` take `spring` (`<Reveal spring>` or `spring="gentle"`) to enter on a spring instead of the usual tween. `Grab` takes `momentum` so a thrown part keeps turning time for a moment before it settles.
 
 ## The pattern
