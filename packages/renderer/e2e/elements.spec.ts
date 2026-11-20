@@ -192,3 +192,48 @@ test("the effects page scrolls at phone width with frames under 20 ms, and the t
   // grain and boil add little raster and paint over the same page without them
   expect(withFx.raster + withFx.paint).toBeLessThan(plain.raster + plain.paint + 150);
 });
+
+const TALL = EFFECTS.replace('padding: "32px 16px 48px"', 'padding: "32px 16px 48px", minHeight: 6000');
+const TALL_PLAIN = PLAIN.replace('padding: "32px 16px 48px"', 'padding: "32px 16px 48px", minHeight: 6000');
+
+// A design card grows with its content up to 2400 px (then it scrolls inside): the tallest card a reader scrolls past.
+test("on a tall card the grain canvas covers what the reader sees, not the whole card, and scrolling stays under 20 ms", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  expect(TALL).toContain("minHeight: 6000");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const cdp = await page.context().newCDPSession(page);
+  await show(page, request, "el11", TALL_PLAIN, [filler(1)]);
+  const f = frame(page);
+  const iframe = page.locator('[data-item="d"] iframe');
+  await expect(f.locator("#title")).toBeVisible();
+  await expect.poll(async () => (await iframe.boundingBox())!.height).toBeGreaterThanOrEqual(2399);
+  await page.waitForTimeout(800);
+  const tallPlain = await scrollTrace(page, cdp);
+
+  await page.evaluate(() => scrollTo(0, 0));
+  await show(page, request, "el10", TALL, [filler(1)]);
+  const c = f.locator("canvas[data-kit-grain]");
+  await expect(c).toHaveCount(1);
+  await expect.poll(async () => (await iframe.boundingBox())!.height).toBeGreaterThanOrEqual(2399);
+  await page.waitForTimeout(800);
+  const tall = await scrollTrace(page, cdp);
+  console.log(`[elements perf 390 tall] ${JSON.stringify({ tall, tallPlain })}`);
+  test.info().annotations.push({ type: "perf", description: JSON.stringify({ tall, tallPlain }) });
+
+  // the canvas is about a screen tall, and wherever the reader is in the card it covers the screen
+  const card = await iframe.evaluate((el) => { const r = el.getBoundingClientRect(); return { top: r.top + scrollY, height: r.height }; });
+  for (const y of [0, card.height / 2 - 422, card.height - 844]) {
+    await page.evaluate((top) => scrollTo(0, top), card.top + y);
+    await expect.poll(async () => {
+      const b = (await c.boundingBox())!;
+      return b.y <= 0.5 && b.y + b.height >= 844 - 0.5;
+    }, { message: `covers the screen at ${y}` }).toBe(true);
+    const px = await c.evaluate((el: HTMLCanvasElement) => ({ w: el.width, h: el.height, cw: el.clientWidth, ch: el.clientHeight }));
+    expect(px.h).toBeLessThan(844 * 2);
+    expect(px.w).toBe(px.cw); // still CSS-pixel resolution
+    expect(px.h).toBe(px.ch);
+  }
+  expect(tall.p95).toBeLessThan(20);
+  expect(tall.over20).toBe(0);
+  expect(tall.raster + tall.paint).toBeLessThan(tallPlain.raster + tallPlain.paint + 150);
+});

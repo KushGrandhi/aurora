@@ -38,10 +38,11 @@ export function onStep(fps: number, cb: (frame: number) => void): () => void {
     tickers.set(fps, (tk = t));
   }
   tk.subs.add(cb);
+  const own = tk;
   return () => {
-    tk.subs.delete(cb);
-    if (!tk.subs.size) {
-      cancelAnimationFrame(tk.raf);
+    own.subs.delete(cb);
+    if (!own.subs.size && tickers.get(fps) === own) {
+      cancelAnimationFrame(own.raf);
       tickers.delete(fps);
     }
   };
@@ -168,7 +169,8 @@ function grainTile(seed: number, tone: Tone): HTMLCanvasElement {
   return c;
 }
 
-export type GrainLayer = (ctx: CanvasRenderingContext2D, frame: number, size: { width: number; height: number; reduced: boolean }) => void;
+/** `top`: where the canvas starts, in px from the top of the design's viewport (the canvas covers only the visible part). */
+export type GrainLayer = (ctx: CanvasRenderingContext2D, frame: number, size: { width: number; height: number; top: number; reduced: boolean }) => void;
 type GrainOpts = { opacity: number; tone: Tone };
 
 // The page's one grain canvas: created by the first Grain (or grain layer), removed when the last one leaves.
@@ -182,7 +184,67 @@ const grain = {
   reduced: false,
   stop: undefined as (() => void) | undefined,
   cleanup: [] as (() => void)[],
+  // The part of the design's viewport the reader can see, in its client px; null until first measured.
+  view: null as { top: number; bottom: number } | null,
+  tallest: 0, // the tallest visible span seen: about the reader's screen height
+  top: 0,
 };
+
+// A design card grows with its content (up to 2400 px), so a fixed canvas would span the whole card. Instead the
+// canvas is about a screen tall and follows the part of the card on screen. Bands pinned over the design's viewport,
+// watched by an IntersectionObserver (which measures against the reader's real screen, even inside a frame), say
+// which part that is.
+const BAND = 100;
+const OVERSCAN = 64;
+
+function watchView(): () => void {
+  if (typeof IntersectionObserver !== "function") return () => {};
+  const box = document.createElement("div");
+  box.setAttribute("aria-hidden", "true");
+  box.style.cssText = "position:fixed;inset:0;pointer-events:none;opacity:0;z-index:-1;overflow:hidden";
+  document.body.appendChild(box);
+  const rects = new Map<Element, { top: number; bottom: number } | null>();
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) rects.set(e.target, e.isIntersecting && e.intersectionRect.height > 0 ? { top: e.intersectionRect.top, bottom: e.intersectionRect.bottom } : null);
+    let top = Infinity, bottom = -Infinity;
+    for (const r of rects.values()) if (r) { top = Math.min(top, r.top); bottom = Math.max(bottom, r.bottom); }
+    const was = grainVisible();
+    grain.view = bottom > top ? { top, bottom } : { top: 0, bottom: 0 };
+    placeGrain();
+    if (!was && grainVisible()) drawGrain(); // back on screen: don't wait for the next step (or forever, if still)
+  }, { threshold: [0, 0.25, 0.5, 0.75, 1] });
+  const bands = () => {
+    io.disconnect();
+    rects.clear();
+    box.replaceChildren();
+    for (let y = 0; y < innerHeight; y += BAND) {
+      const b = document.createElement("div");
+      b.style.cssText = `position:absolute;left:0;width:1px;top:${y}px;height:${Math.min(BAND, innerHeight - y)}px`;
+      box.appendChild(b);
+      io.observe(b);
+    }
+  };
+  bands();
+  let h = innerHeight;
+  const onResize = () => { if (innerHeight !== h) { h = innerHeight; bands(); } };
+  addEventListener("resize", onResize);
+  return () => { io.disconnect(); box.remove(); removeEventListener("resize", onResize); };
+}
+
+/** Size the canvas to about a screen and move it over the visible part (a transform: no layout, no redraw). */
+function placeGrain() {
+  const c = grain.canvas;
+  if (!c) return;
+  const v = grain.view;
+  const vh = innerHeight;
+  if (v) grain.tallest = Math.max(grain.tallest, v.bottom - v.top);
+  const H = Math.min(vh, v ? grain.tallest + 2 * OVERSCAN : Math.min(vh, 1200));
+  const top = v ? Math.max(0, Math.min(vh - H, v.top - OVERSCAN)) : 0;
+  if (c.style.height !== `${H}px`) { c.style.height = `${H}px`; sizeGrain(); }
+  if (top !== grain.top) { grain.top = top; c.style.transform = `translateY(${top}px)`; }
+}
+
+const grainVisible = () => !grain.view || grain.view.bottom > grain.view.top;
 
 function grainOpts(): GrainOpts | null {
   let o: GrainOpts | null = null;
@@ -201,7 +263,7 @@ function patterns(tone: Tone): CanvasPattern[] {
 
 function drawGrain() {
   const { canvas, ctx, frame } = grain;
-  if (!canvas || !ctx) return;
+  if (!canvas || !ctx || !grainVisible()) return;
   const o = grainOpts();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -216,7 +278,7 @@ function drawGrain() {
   }
   for (const layer of grain.layers.values()) {
     ctx.save();
-    layer(ctx, frame, { width: canvas.width, height: canvas.height, reduced: grain.reduced });
+    layer(ctx, frame, { width: canvas.width, height: canvas.height, top: grain.top, reduced: grain.reduced });
     ctx.restore();
   }
 }
@@ -224,7 +286,7 @@ function drawGrain() {
 function sizeGrain() {
   const c = grain.canvas;
   if (!c) return;
-  const w = Math.max(1, Math.round(c.clientWidth || innerWidth)), h = Math.max(1, Math.round(c.clientHeight || innerHeight));
+  const w = Math.max(1, Math.round(c.clientWidth || innerWidth)), h = Math.max(1, Math.round(c.clientHeight || 1));
   const s = w * h > MAX_PIXELS ? Math.sqrt(MAX_PIXELS / (w * h)) : 1;
   const W = Math.round(w * s), H = Math.round(h * s);
   if (c.width !== W || c.height !== H) { c.width = W; c.height = H; drawGrain(); }
@@ -251,7 +313,7 @@ function joinGrain(key: symbol, opts: GrainOpts | null, layer?: GrainLayer) {
     const c = document.createElement("canvas");
     c.setAttribute("data-kit-grain", "");
     c.setAttribute("aria-hidden", "true");
-    c.style.cssText = "position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2147483000;display:block";
+    c.style.cssText = "position:fixed;top:0;left:0;width:100%;pointer-events:none;z-index:2147483000;display:block;will-change:transform";
     document.body.appendChild(c);
     grain.canvas = c;
     grain.ctx = c.getContext("2d")!;
@@ -260,8 +322,13 @@ function joinGrain(key: symbol, opts: GrainOpts | null, layer?: GrainLayer) {
     grain.reduced = mq.matches;
     const onMq = () => { grain.reduced = mq.matches; runGrain(); };
     mq.addEventListener?.("change", onMq);
-    addEventListener("resize", sizeGrain);
-    grain.cleanup = [() => mq.removeEventListener?.("change", onMq), () => removeEventListener("resize", sizeGrain)];
+    const onResize = () => { grain.tallest = 0; placeGrain(); sizeGrain(); };
+    addEventListener("resize", onResize);
+    grain.view = null;
+    grain.tallest = 0;
+    grain.top = 0;
+    grain.cleanup = [() => mq.removeEventListener?.("change", onMq), () => removeEventListener("resize", onResize), watchView()];
+    placeGrain();
     sizeGrain();
     runGrain();
   }
