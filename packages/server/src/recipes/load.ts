@@ -63,7 +63,7 @@ export function parseRecipe(text: string, axis: Axis, name: string, warn: (m: st
     if (value === ">" || value === "|") return `"${key}" uses a ${value} block value: ${HINT}`;
     if (key in values) return `duplicate key "${key}"`;
     values[key] = value;
-    if (!KNOWN.includes(key)) warn(`recipe ${axis}/${name}: unknown key "${key}" (did you mean "${nearest(key)}"?)`);
+    if (!KNOWN.includes(key)) warn(`aurora: recipe ${axis}/${name}: unknown key "${key}" (did you mean "${nearest(key)}"?)`);
   }
   const title = unquote(values.title ?? "");
   const when = unquote(values.when ?? "");
@@ -86,18 +86,21 @@ function readFiles(dir: string): Record<string, string> {
   return files;
 }
 
-/** Load every recipe under `dir/<axis>/<name>/recipe.md`. Invalid recipes are skipped with a warning. */
+/**
+ * Load every recipe under `dir/<axis>/<name>/recipe.md`. An invalid recipe is skipped with one
+ * `aurora: recipe <path> skipped: <reason>` warning.
+ */
 export function loadRecipeDir(dir: string, source: Recipe["source"], warn: (m: string) => void): Recipe[] {
   const out: Recipe[] = [];
   for (const axis of AXES) {
     const axisDir = join(dir, axis);
     if (!existsSync(axisDir)) continue;
     let names: string[];
-    try { names = readdirSync(axisDir).sort(); } catch (e) { warn(`recipe folder ${axisDir} skipped: ${(e as Error).message}`); continue; }
+    try { names = readdirSync(axisDir).sort(); } catch (e) { warn(`aurora: recipe ${axisDir} skipped: ${(e as Error).message}`); continue; }
     for (const name of names) {
       const rdir = join(axisDir, name);
-      try { if (!statSync(rdir).isDirectory()) continue; } catch (e) { warn(`recipe ${axis}/${name} skipped: ${(e as Error).message}`); continue; }
-      const skip = (why: string) => warn(`recipe ${axis}/${name} skipped: ${why}`);
+      const skip = (why: string) => warn(`aurora: recipe ${rdir} skipped: ${why}`);
+      try { if (!statSync(rdir).isDirectory()) continue; } catch (e) { skip((e as Error).message); continue; }
       if (!NAME_RE.test(name)) { skip(`folder name must match ${NAME_RE}`); continue; }
       let text: string;
       try { text = readFileSync(join(rdir, "recipe.md"), "utf8"); } catch { skip("no recipe.md"); continue; }
@@ -120,11 +123,14 @@ export function loadRecipes(opts: { packDir?: string; warn?: (m: string) => void
   const all = new Map<string, Recipe>();
   for (const r of loadRecipeDir(BUILTIN_DIR, "builtin", warn)) all.set(`${r.axis}/${r.name}`, r);
   if (opts.packDir) {
-    if (!existsSync(opts.packDir)) warn(`recipe pack folder ${opts.packDir} not found`);
+    let isDir: boolean | undefined;
+    try { isDir = statSync(opts.packDir).isDirectory(); } catch { isDir = undefined; }
+    if (isDir === undefined) warn(`aurora: recipe ${opts.packDir} skipped: pack folder (AURORA_RECIPES_DIR) not found`);
+    else if (!isDir) warn(`aurora: recipe ${opts.packDir} skipped: pack folder (AURORA_RECIPES_DIR) is not a directory`);
     else
       for (const r of loadRecipeDir(opts.packDir, "pack", warn)) {
         const id = `${r.axis}/${r.name}`;
-        if (all.get(id)?.source === "builtin") warn(`recipe ${id} replaces built-in`);
+        if (all.get(id)?.source === "builtin") warn(`aurora: recipe ${id} replaces built-in`);
         all.set(id, r);
       }
   }
@@ -132,7 +138,7 @@ export function loadRecipes(opts: { packDir?: string; warn?: (m: string) => void
   for (const r of list)
     for (const key of ["pairs", "avoid"] as const)
       for (const ref of r[key])
-        if (!all.has(ref)) warn(`recipe ${r.axis}/${r.name}: ${key} "${ref}" names no loaded recipe`);
+        if (!all.has(ref)) warn(`aurora: recipe ${r.axis}/${r.name}: ${key} "${ref}" names no loaded recipe`);
   return list;
 }
 

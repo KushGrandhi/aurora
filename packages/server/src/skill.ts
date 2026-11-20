@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { allComponents } from "@aurora/spec";
 import { recipes } from "./recipes/load.ts";
+import { hasStarter, startCall } from "./recipes/start.ts";
 
 // Triggering conditions only: what the skill does lives in its body, or agents follow the summary instead of the method.
 const DESCRIPTION =
@@ -53,10 +54,18 @@ export function generateSkillFiles(opts: SkillOptions = {}): Record<string, stri
   }
 }
 
+const servedCache = new Map<boolean, Readonly<Record<string, string>>>();
+/** The skill files `/api/skill` serves (inline datasets cut to 12 rows), generated once per hosted flag. */
+export function servedSkillFiles(hosted: boolean): Readonly<Record<string, string>> {
+  let files = servedCache.get(hosted);
+  if (!files) servedCache.set(hosted, (files = Object.freeze(generateSkillFiles({ hosted, maxRows: 12 }))));
+  return files;
+}
+
 /** recipes/index.md and one file per recipe (the body only: starters and skeletons arrive through the `start` tool). */
 function recipeFiles(): Record<string, string> {
   const all = recipes();
-  const lines = all.map((r) => `- \`${r.axis}/${r.name}\`: ${r.title}. ${r.when}${r.axis === "look" && r.files["view.json"] ? ` Has a starter: \`start({"look": "${r.name}", ...})\`.` : ""}`);
+  const lines = all.map((r) => `- \`${r.axis}/${r.name}\`: ${r.title}. ${r.when}${hasStarter(r) ? ` Has a starter: \`${startCall(r.name, all)}\`.` : ""}`);
   const index = `# Recipes\n\nA form, a look and a motion each suit a kind of page. They are options: build from scratch whenever you have a better idea. Open one at \`recipes/<axis>/<name>.md\`.\n\n${lines.join("\n")}\n`;
   return { "recipes/index.md": index, ...Object.fromEntries(all.map((r) => [`recipes/${r.axis}/${r.name}.md`, `${r.body.trimEnd()}\n`])) };
 }

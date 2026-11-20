@@ -78,7 +78,7 @@ describe("loadRecipes", () => {
     const warn = vi.fn();
     const list = loadRecipes({ packDir: pack("bad"), warn });
     expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0][0]).toMatch(/recipe .*broken.* skipped: .*when/);
+    expect(warn.mock.calls[0][0]).toBe(`aurora: recipe ${join(pack("bad"), "look", "broken")} skipped: missing required "when"`);
     expect(list.find((x) => x.name === "broken")).toBeUndefined();
   });
   it("lets a pack override a built-in and warns", () => {
@@ -86,12 +86,13 @@ describe("loadRecipes", () => {
     const r = loadRecipes({ packDir: pack("override"), warn }).find((x) => x.axis === "form" && x.name === "story")!;
     expect(r.body).toContain("OVERRIDE");
     expect(r.source).toBe("pack");
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/form\/story replaces built-in/));
+    expect(warn).toHaveBeenCalledWith("aurora: recipe form/story replaces built-in");
   });
   it("returns built-ins and warns once for a missing pack folder", () => {
     const warn = vi.fn();
     const list = loadRecipes({ packDir: "/does/not/exist", warn });
     expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith("aurora: recipe /does/not/exist skipped: pack folder (AURORA_RECIPES_DIR) not found");
     expect(list.some((x) => x.source === "builtin")).toBe(true);
   });
   it("warns when pairs names no loaded recipe", () => {
@@ -115,7 +116,7 @@ describe("loadRecipes", () => {
     const warn = vi.fn();
     const list = loadRecipes({ packDir: d, warn });
     expect(list.find((x) => x.name === "half")).toBeUndefined();
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/half skipped: .*view\.json/));
+    expect(warn).toHaveBeenCalledWith(`aurora: recipe ${join(d, "look", "half")} skipped: starter/ must contain view.json`);
   });
   it("treats a constructor key as unknown, not duplicate", () => {
     const warn = vi.fn();
@@ -139,6 +140,29 @@ describe("loadRecipes", () => {
     symlinkSync("/does/not/exist", join(d, "look/dangling"));
     const warn = vi.fn();
     expect(() => loadRecipes({ packDir: d, warn })).not.toThrow();
-    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/dangling skipped/));
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`^aurora: recipe ${join(d, "look", "dangling").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} skipped: `)));
+  });
+  it("warns once and loads the built-ins when the pack folder is a file", () => {
+    const d = mkdtempSync(join(tmpdir(), "rec-"));
+    const f = join(d, "pack.txt");
+    writeFileSync(f, "not a folder");
+    const warn = vi.fn();
+    const list = loadRecipes({ packDir: f, warn });
+    expect(warn.mock.calls).toEqual([[`aurora: recipe ${f} skipped: pack folder (AURORA_RECIPES_DIR) is not a directory`]]);
+    expect(list.some((x) => x.source === "builtin")).toBe(true);
+  });
+  it("every loader warning starts with \"aurora: recipe \"", () => {
+    const lines: string[] = [];
+    const warn = (m: string) => lines.push(m);
+    for (const n of ["bad", "override", "pairs"]) loadRecipes({ packDir: pack(n), warn });
+    loadRecipes({ packDir: "/does/not/exist", warn });
+    const d = mkdtempSync(join(tmpdir(), "rec-"));
+    writeFileSync(join(d, "look"), "not a folder");
+    mkdirSync(join(d, "form/Bad_Name"), { recursive: true });
+    mkdirSync(join(d, "motion/k"), { recursive: true });
+    writeFileSync(join(d, "motion/k/recipe.md"), fm("title: T\nwhen: w\ntag: x"));
+    loadRecipes({ packDir: d, warn });
+    expect(lines.length).toBeGreaterThanOrEqual(7);
+    for (const l of lines) expect(l).toMatch(/^aurora: recipe \S+( skipped: | replaces built-in$|: )/);
   });
 });

@@ -27,6 +27,8 @@ docker compose -f deploy/docker-compose.yml up -d --build
 
 Views live in the `aurora-data` volume (`/data` in the container).
 
+**Your own recipes (optional).** Set `AURORA_RECIPES_DIR` in `deploy/.env` to a folder mounted into the container (add it under `volumes:` in `docker-compose.yml`). A pack holds `<axis>/<name>/recipe.md` for each form, look or motion, with a look's `starter/` or a form's `skeleton/` files beside it. A pack recipe with the same `axis/name` as a built-in replaces it. The server reads the pack once, at start (restart it after a change), and logs `aurora: recipe <path> skipped: <reason>` for any recipe it can't use.
+
 ## Get a key
 
 ```bash

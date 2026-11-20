@@ -168,6 +168,9 @@ The screen picks up changes over `GET /ws`.
 | | `AURORA_NO_OPEN=1` | never open a browser |
 | | `AURORA_FAKE_PROVIDER=1` | canned composition, no model |
 | | `AURORA_DEBUG_DIR=<dir>` | save raw output of incomplete compositions |
+| | `AURORA_RECIPES_DIR=<dir>` | a recipe pack (below) |
+
+**Recipe packs.** `AURORA_RECIPES_DIR` points at a folder laid out like the built-in recipes: `<axis>/<name>/recipe.md` for each form, look or motion, with a look's `starter/` (`App.tsx`, `view.json`) or a form's `skeleton/` (`Body.tsx`, `content.ts`) beside it. A pack recipe with the same `axis/name` as a built-in replaces it (stderr says `aurora: recipe <axis/name> replaces built-in`); a broken one is skipped with `aurora: recipe <path> skipped: <reason>`. Locally both the `aurora mcp` process and `aurora serve` read it once, at start, so set it for both and restart them after a change.
 
 With an OpenAI-compatible router, every call is tagged `compose` or `repair`, so repairs can go to a small, fast model:
 

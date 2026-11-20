@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { fontEntry } from "@aurora/spec";
 import { allComponents } from "@aurora/spec";
-import { forServer, generateSkill, generateSkillFiles } from "../src/skill.ts";
+import { forServer, generateSkill, generateSkillFiles, servedSkillFiles } from "../src/skill.ts";
 
 const files = generateSkillFiles();
 const skill = files["SKILL.md"];
@@ -206,6 +206,20 @@ test("recipes are on disk: an index of every axis/name, and one file each", asyn
   }
   expect(files["recipes/motion/fluid.md"]).toBeTruthy();
   expect(skill).toContain("recipes/index.md");
+  // local MCP-only clients have no recipes/ files: the line says when the index is there
+  expect(skill).toContain("If the aurora skill folder is installed, `recipes/index.md` lists them.");
+  expect(skill).not.toContain("open `recipes/index.md`");
   expect(generateSkillFiles({ hosted: true })["SKILL.md"]).not.toContain("recipes/index.md");
   expect(Object.keys(files).some((p) => /starter|skeleton|view\.json/.test(p))).toBe(false);
+});
+
+test("/api/skill's files are generated once per hosted flag", () => {
+  const local = servedSkillFiles(false);
+  expect(servedSkillFiles(false)).toBe(local);
+  const hosted = servedSkillFiles(true);
+  expect(servedSkillFiles(true)).toBe(hosted);
+  expect(hosted).not.toBe(local);
+  expect(local).toEqual(generateSkillFiles({ maxRows: 12 }));
+  expect(hosted).toEqual(generateSkillFiles({ hosted: true, maxRows: 12 }));
+  expect(Object.isFrozen(local)).toBe(true);
 });

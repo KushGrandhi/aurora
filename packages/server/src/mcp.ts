@@ -8,8 +8,8 @@ import { portableSchema } from "./portableSchema.ts";
 import { PatchOpSchema, ViewSchema } from "@aurora/spec";
 import { forServer, generateSkillFiles } from "./skill.ts";
 import { recipes, type Recipe } from "./recipes/load.ts";
-import { findRecipes, formatFind } from "./recipes/find.ts";
-import { buildStarterView, formsWithSkeleton } from "./recipes/start.ts";
+import { DEFAULTS, findRecipes, formatFind } from "./recipes/find.ts";
+import { buildStarterView, hasStarter, startCall } from "./recipes/start.ts";
 
 /** The guide tool's name: prefixed, because "guide" alone collides with other servers' tools (Claude Docs has one). */
 export const GUIDE = "aurora_guide";
@@ -42,8 +42,8 @@ const recipeId = (r: Recipe) => `${r.axis}/${r.name}`;
 /** A recipe as the guide tool and its resource serve it: the body for this server, and the start call when it has a starter. */
 function recipeText(r: Recipe, hosted: boolean): string {
   const body = forServer(r.body, hosted).trimEnd();
-  if (r.axis !== "look" || !r.files["view.json"]) return `${body}\n`;
-  return `${body}\n\nStarter: start({"look": "${r.name}", "viewId": "<id>", "title": "<title>", "form": "<one of ${formsWithSkeleton(recipes()).join(", ")}; default explainer>"}) renders this look as a working page to build on.\n`;
+  if (!hasStarter(r)) return `${body}\n`;
+  return `${body}\n\nStarter: ${startCall(r.name, recipes())} renders this look as a working page to build on.\n`;
 }
 
 const INSTRUCTIONS = `aurora draws views (JSON) as designed, animated pages and gives each one a link.
@@ -157,7 +157,7 @@ export function createAuroraMcpServer(opts: { baseUrl: string; fetch?: typeof fe
       title: z.string(),
       summary: z.string().optional(),
       look: z.string().describe("A look with a starter, e.g. blueprint"),
-      form: z.string().optional().describe("A form with a skeleton; default explainer"),
+      form: z.string().optional().describe(`A form with a skeleton; default ${DEFAULTS.form}`),
     },
   }, async ({ viewId, title, summary, look, form }) => {
     const built = buildStarterView(recipes(), { viewId, title, summary, look, form });
@@ -169,7 +169,7 @@ export function createAuroraMcpServer(opts: { baseUrl: string; fetch?: typeof fe
     if (seen.status !== 404) return seen.result;
     const out = await withHint(call("POST", "/api/views", { view: built.view }));
     if (out.isError) return out;
-    return { ...out, content: [...out.content, { type: "text", text: `${built.replace}\n\nChange the content with patch/editFile; keep or drop anything in the starter.` }] };
+    return { ...out, content: [...out.content, { type: "text", text: `${forServer(built.replace, hosted)}\n\nChange the content with patch/editFile; keep or drop anything in the starter.` }] };
   });
   server.registerTool("status", {
     description: "Current version of a view, its problems (validation, data and screen render errors) and items no screen has confirmed yet (unverified). Check after render/patch when problems were reported.",

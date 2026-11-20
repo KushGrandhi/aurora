@@ -152,6 +152,38 @@ export default function App() {
   expect(await m()).toBe("none");
 });
 
+test("Grab momentum coasts after a throw, but not with reduced motion", async ({ page, request }) => {
+  const app = `import { Scene, Metal, Grab, useClock } from "aurora/kit";
+export default function App() {
+  const clock = useClock({ period: 100000, speed: 1, playing: false });
+  return (
+    <div>
+      <div style={{ height: 300 }}><Scene autoRotate={false}><Grab clock={clock} momentum><mesh><boxGeometry args={[3, 3, 3]} /><Metal /></mesh></Grab></Scene></div>
+      <p id="t">{Math.round(clock.t)}</p>
+    </div>
+  );
+}`;
+  // time gained after letting go of a quick throw
+  const coast = async (id: string) => {
+    await show(page, request, id, app);
+    const f = frame(page);
+    await expect(f.locator("#t")).toHaveText("0");
+    const c = (await f.locator("canvas").boundingBox())!;
+    const x = c.x + c.width / 2, y = c.y + c.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 40, y, { steps: 1 });
+    await page.mouse.move(x + 80, y, { steps: 1 });
+    await page.mouse.up();
+    const at = Number(await f.locator("#t").textContent());
+    await page.waitForTimeout(600);
+    return Number(await f.locator("#t").textContent()) - at;
+  };
+  expect(await coast("gm1")).toBeGreaterThan(5);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await coast("gm2")).toBe(0);
+});
+
 test("Reveal without spring keeps today's 0.6s tween", async ({ page, request }) => {
   await show(page, request, "fl7", `
 import { useLayoutEffect, useRef, useState } from "react";

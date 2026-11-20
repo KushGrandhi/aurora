@@ -190,6 +190,16 @@ test("aurora_guide recipe opens one recipe; an unknown one lists them all", asyn
   expect(text(r)).not.toContain("Starter: start(");
   const bp = text(await guide(client, { recipe: "look/blueprint" }));
   expect(bp).toContain('Starter: start({"look": "blueprint"');
+  // one helper builds the start call for the guide and the skill's recipe index; its default comes from DEFAULTS
+  const { startCall } = await import("../src/recipes/start.ts");
+  const { DEFAULTS } = await import("../src/recipes/find.ts");
+  const { generateSkillFiles } = await import("../src/skill.ts");
+  const call = startCall("blueprint", (await import("../src/recipes/load.ts")).recipes());
+  expect(call).toContain(`default ${DEFAULTS.form}>`);
+  expect(bp).toContain(`Starter: ${call}`);
+  expect(generateSkillFiles()["recipes/index.md"]).toContain(`Has a starter: \`${call}\`.`);
+  const startTool = (await client.listTools()).tools.find((t) => t.name === "start")!;
+  expect(JSON.stringify(startTool.inputSchema)).toContain(`default ${DEFAULTS.form}`);
   const skeletons = (await import("../src/recipes/load.ts")).recipes().filter((x) => x.axis === "form" && x.files["Body.tsx"]).map((x) => x.name);
   expect(skeletons.length).toBe(5);
   expect(bp).toContain(skeletons.join(", "));
@@ -261,9 +271,13 @@ test("buildStarterView fills a look's starter with a form's skeleton", async () 
   expect(files["content.ts"]).toBe(all.find((x) => x.axis === "form" && x.name === "monitor")!.files["content.ts"]);
   expect(JSON.stringify(r.view)).not.toMatch(/__(ID|TITLE|SUMMARY|FILE|BODY)__/);
   expect(r.replace).toContain("Design item `page`");
-  // form defaults to the explainer
+  expect((r.view as { recipe: unknown }).recipe).toEqual({ look: "blueprint", form: "monitor" });
+  // form defaults to DEFAULTS.form (the explainer)
+  const { DEFAULTS } = await import("../src/recipes/find.ts");
+  expect(DEFAULTS.form).toBe("explainer");
   const d = buildStarterView(all, { viewId: "y", title: "T", summary: "S", look: "seismograph" });
   if ("error" in d) throw new Error(d.error);
+  expect((d.view as { recipe: unknown }).recipe).toEqual({ look: "seismograph", form: DEFAULTS.form });
   expect((d.view as { summary: string }).summary).toBe("S");
   expect((d.view as typeof v).sections[0].items[0].c.files["Body.tsx"]).toBe(all.find((x) => x.axis === "form" && x.name === "explainer")!.files["Body.tsx"]);
 });
@@ -349,6 +363,8 @@ test("start renders a starter once, never echoes its files, and refuses an id th
     expect(text(again)).toContain("a view with id trip already exists; pick a new id, or change it with patch");
     const st = JSON.parse(text(await client.callTool({ name: "status", arguments: { viewId: "trip" } })));
     expect(st.version).toBe(1);
+    const saved = await (await fetch(`${srv.url}/api/views/trip`)).json();
+    expect(saved.view.recipe).toEqual({ look: "blueprint", form: "monitor" });
   } finally {
     await srv.close();
   }

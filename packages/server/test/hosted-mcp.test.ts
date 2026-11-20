@@ -1,6 +1,9 @@
 import { afterEach, expect, test } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { buildStarterView } from "../src/recipes/start.ts";
+import { recipes } from "../src/recipes/load.ts";
+import { forServer } from "../src/skill.ts";
 import { startHosted as start, v, type Hosted } from "./hosted-helpers.ts";
 
 let servers: Hosted[] = [];
@@ -57,6 +60,10 @@ test("hosted: start renders every starter, returns the share link and passes the
     expect(body.url).toContain("/v/");
     expect((body.problems ?? []).filter((p: { severity: string }) => p.severity === "error")).toEqual([]);
     const all = (r.content as { text: string }[]).map((c) => c.text).join("\n");
+    // the replace text goes through forServer for this server
+    const built = buildStarterView(recipes(), { viewId: "x", title: look, look });
+    if ("error" in built) throw new Error(built.error);
+    expect((r.content as { text: string }[]).at(-1)!.text).toBe(`${forServer(built.replace, true)}\n\nChange the content with patch/editFile; keep or drop anything in the starter.`);
     for (const bad of [/`(look|profile|variants|events|compose)`/, /localhost/, /\.ndjson/, /\/abs\//, /\.aurora\/views/]) expect(all).not.toMatch(bad);
   }
   const again = await client.callTool({ name: "start", arguments: { viewId: "s_blueprint", title: "x", look: "blueprint" } });
