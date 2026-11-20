@@ -42,3 +42,24 @@ test("/mcp: a bad key is 401; a body over 4 MB is 413", async () => {
   expect((await s.fetch("/mcp", { method: "POST", headers: headers(key + "x"), body: "{}" })).status).toBe(401);
   expect((await s.fetch("/mcp", { method: "POST", headers: headers(key), body: "x".repeat(4 * 1024 * 1024 + 1) })).status).toBe(413);
 });
+
+test("hosted: start renders every starter, returns the share link and passes the forbid list", async () => {
+  const s = await startHosted(); const key = await s.mint();
+  const client = new Client({ name: "t", version: "1" });
+  clients.push(client);
+  await client.connect(new StreamableHTTPClientTransport(new URL(s.base + "/mcp"), { requestInit: { headers: { authorization: `Bearer ${key}` } } }));
+  expect((await client.listTools()).tools.map((t) => t.name)).toEqual(expect.arrayContaining(["start", "aurora_guide"]));
+  for (const look of ["editorial-paper", "blueprint", "seismograph"]) {
+    const r = await client.callTool({ name: "start", arguments: { viewId: `s_${look.replace(/-/g, "_")}`, title: look, look } });
+    expect(r.isError, JSON.stringify(r.content)).toBeFalsy();
+    const body = JSON.parse((r.content as { text: string }[])[0].text);
+    expect(body.version).toBe(1);
+    expect(body.url).toContain("/v/");
+    expect((body.problems ?? []).filter((p: { severity: string }) => p.severity === "error")).toEqual([]);
+    const all = (r.content as { text: string }[]).map((c) => c.text).join("\n");
+    for (const bad of [/`(look|profile|variants|events|compose)`/, /localhost/, /\.ndjson/, /\/abs\//, /\.aurora\/views/]) expect(all).not.toMatch(bad);
+  }
+  const again = await client.callTool({ name: "start", arguments: { viewId: "s_blueprint", title: "x", look: "blueprint" } });
+  expect(again.isError).toBe(true);
+  expect(JSON.stringify(again.content)).toContain("already exists");
+});

@@ -59,8 +59,9 @@ Live signals and machines: **earthquakes, network traffic, server health, sensor
 
 Design item `page`, files `App.tsx` (the black screen, scanlines and status header) and `Body.tsx` (the form's skeleton).
 
-- `App.tsx` anchor `const STATION = {`: the header line (system name, location, status); replace with your own.
-- `App.tsx` anchor `const FOOTER =`: the status line at the bottom of the screen.
-- `Body.tsx` anchor `const CONTENT = {`: every word and number of the form's layout; replace them with your subject's.
+- `App.tsx` anchor `const STATION = { system: "Field station", location: "Sector 7", status: "Live" };`: the header line (system name, location, status); replace with your own.
+- `App.tsx` anchor `const FOOTER = "Signal nominal. Readings refresh as they arrive.";`: the status line at the bottom of the screen.
+
+Each anchor is a whole line that occurs exactly once in `App.tsx`: use it as the `find` of an `editFile` edit and put your line in `replace`. `Body.tsx` is the form's skeleton filled with sample content you can't see: replace `Body.tsx` whole with `editFile` `{"content": "…"}`, a default-exported component laid out the way the form's recipe describes.
 
 The palette and fonts are on the view; change them with patch to fit the subject.

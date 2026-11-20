@@ -6,7 +6,10 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { portableSchema } from "./portableSchema.ts";
 import { PatchOpSchema, ViewSchema } from "@aurora/spec";
-import { generateSkillFiles } from "./skill.ts";
+import { forServer, generateSkillFiles } from "./skill.ts";
+import { recipes, type Recipe } from "./recipes/load.ts";
+import { findRecipes, formatFind } from "./recipes/find.ts";
+import { buildStarterView } from "./recipes/start.ts";
 
 /** The guide tool's name: prefixed, because "guide" alone collides with other servers' tools (Claude Docs has one). */
 export const GUIDE = "aurora_guide";
@@ -29,10 +32,25 @@ function guideIndex(files: Record<string, string>): string {
   return `## Files in this guide\n\nOpen one with ${GUIDE}({"file": "<path>"}) whenever the text above names it.\n\n${lines.join("\n")}\n`;
 }
 
+/** The main guide: the method, then the index of the other files. */
+function mainGuide(hosted: boolean): string {
+  const files = guideFiles(hosted);
+  return `${files["SKILL.md"]}\n\n${guideIndex(files)}`;
+}
+
+const recipeId = (r: Recipe) => `${r.axis}/${r.name}`;
+/** A recipe as the guide tool and its resource serve it: the body for this server, and the start call when it has a starter. */
+function recipeText(r: Recipe, hosted: boolean): string {
+  const body = forServer(r.body, hosted).trimEnd();
+  if (r.axis !== "look" || !r.files["view.json"]) return `${body}\n`;
+  return `${body}\n\nStarter: start({"look": "${r.name}", "viewId": "<id>", "title": "<title>", "form": "<a form with a skeleton; default explainer>"}) renders this look as a working page to build on.\n`;
+}
+
 const INSTRUCTIONS = `aurora draws views (JSON) as designed, animated pages and gives each one a link.
 Before your first render in a conversation, call ${GUIDE} with no arguments and follow its method: choose the form and look first, build one whole-page \`design\` (React + Tailwind) that reads your queries, render then patch one call at a time with baseVersion, and fix everything status reports.
 Before a design or a story, open the closest example with ${GUIDE}({"file": "examples/…"}), and references/design-canvas.md and references/kit.md.
-Generic tiles, default charts and boxes in rows look machine-made: don't ship them.`;
+Generic tiles, default charts and boxes in rows look machine-made: don't ship them.
+Optional recipes (a form, a look, a motion) are there if you want them: ${GUIDE}({"find": "<what you are making>"}).`;
 
 const DIGEST = `Read ${GUIDE} first if you haven't in this conversation: it holds the method and worked examples. In short: beyond a one-number answer, the view is one section holding one \`design\` item (display "page", React files, data: [queries]) with its own palette, fonts and controls; render the frame, add the rest with patch one call at a time passing baseVersion, then fix every problem status reports. `;
 
@@ -52,7 +70,8 @@ type ToolResult = { content: ({ type: "text"; text: string } | { type: "image"; 
  */
 export function createAuroraMcpServer(opts: { baseUrl: string; fetch?: typeof fetch; cwd: string; hosted?: boolean; headers?: Record<string, string> }): McpServer {
   const f = opts.fetch ?? fetch;
-  const call = async (method: "GET" | "POST", path: string, body?: unknown): Promise<ToolResult> => {
+  // `status` is the HTTP status, or 0 when the server could not be reached.
+  const request = async (method: "GET" | "POST", path: string, body?: unknown): Promise<{ status: number; result: ToolResult }> => {
     try {
       const res = await f(opts.baseUrl + path, {
         method,
@@ -65,13 +84,14 @@ export function createAuroraMcpServer(opts: { baseUrl: string; fetch?: typeof fe
         try {
           message = JSON.parse(text).error ?? text;
         } catch {}
-        return { content: [{ type: "text", text: `aurora error (${res.status}): ${message}` }], isError: true };
+        return { status: res.status, result: { content: [{ type: "text", text: `aurora error (${res.status}): ${message}` }], isError: true } };
       }
-      return { content: [{ type: "text", text }] };
+      return { status: res.status, result: { content: [{ type: "text", text }] } };
     } catch (e) {
-      return { content: [{ type: "text", text: `aurora server unreachable at ${opts.baseUrl}: ${(e as Error).message}` }], isError: true };
+      return { status: 0, result: { content: [{ type: "text", text: `aurora server unreachable at ${opts.baseUrl}: ${(e as Error).message}` }], isError: true } };
     }
   };
+  const call = async (method: "GET" | "POST", path: string, body?: unknown): Promise<ToolResult> => (await request(method, path, body)).result;
   const id = (s: string) => encodeURIComponent(s);
 
   const hosted = !!opts.hosted;
@@ -80,12 +100,35 @@ export function createAuroraMcpServer(opts: { baseUrl: string; fetch?: typeof fe
   const server = new McpServer({ name: "aurora", version: "0.2.0" }, { instructions: INSTRUCTIONS });
   server.registerTool(GUIDE, {
     description: `How to make good aurora views: the method, design language, component and kit reference, and worked examples. Call it with no arguments before your first render; it lists the other files, which you open with {"file": "<path>"}. Read-only.`,
-    inputSchema: { file: z.enum(GUIDE_PATHS).optional().describe("A file the guide names, e.g. references/kit.md or examples/landing.md; leave out for the main guide") },
-  }, async ({ file }) => {
-    const files = guideFiles(hosted);
-    if (!file) return { content: [{ type: "text", text: `${files["SKILL.md"]}\n\n${guideIndex(files)}` }] };
-    return { content: [{ type: "text", text: files[file] }] };
+    inputSchema: {
+      file: z.enum(GUIDE_PATHS).optional().describe("A file the guide names, e.g. references/kit.md or examples/landing.md; leave out for the main guide"),
+      find: z.string().optional().describe("Optional: what you are making, in a few words; returns the recipes (form, look, motion) that fit it"),
+      recipe: z.string().optional().describe('Optional: one recipe to open, as "axis/name", e.g. "look/blueprint"'),
+    },
+  }, async ({ file, find, recipe }) => {
+    const err = (text: string): ToolResult => ({ content: [{ type: "text", text }], isError: true });
+    if ([file, find, recipe].filter((x) => x !== undefined).length > 1) return err(`Pass only one of file, find or recipe to ${GUIDE}.`);
+    if (find !== undefined) {
+      const all = recipes();
+      return { content: [{ type: "text", text: forServer(formatFind(find, findRecipes(all, find), all), hosted) }] };
+    }
+    if (recipe !== undefined) {
+      const all = recipes();
+      const r = all.find((x) => recipeId(x) === recipe.trim());
+      if (!r) return err(`No recipe "${recipe}". Recipes: ${all.map(recipeId).join(", ")}`);
+      return { content: [{ type: "text", text: recipeText(r, hosted) }] };
+    }
+    if (!file) return { content: [{ type: "text", text: mainGuide(hosted) }] };
+    return { content: [{ type: "text", text: guideFiles(hosted)[file] }] };
   });
+  // The guide and every recipe as resources, and the guide as a prompt: extras for clients that surface them.
+  server.registerResource("guide", "aurora://guide", { title: "aurora guide", description: "aurora's method: the main guide", mimeType: "text/markdown" },
+    async (uri) => ({ contents: [{ uri: uri.href, mimeType: "text/markdown", text: mainGuide(hosted) }] }));
+  for (const r of recipes())
+    server.registerResource(`recipe-${r.axis}-${r.name}`, `aurora://recipes/${recipeId(r)}`, { title: r.title, description: r.when, mimeType: "text/markdown" },
+      async (uri) => ({ contents: [{ uri: uri.href, mimeType: "text/markdown", text: recipeText(r, hosted) }] }));
+  server.registerPrompt("aurora", { description: "aurora's method and recipes" },
+    () => ({ messages: [{ role: "user", content: { type: "text", text: mainGuide(hosted) } }] }));
   // A model that skipped the guide hears about it where it hurts: on a result that reports problems.
   const withHint = async (r: Promise<ToolResult>): Promise<ToolResult> => {
     const out = await r;
@@ -107,6 +150,27 @@ export function createAuroraMcpServer(opts: { baseUrl: string; fetch?: typeof fe
     description: "Change a view in place by id: an ordered list of ops (set, addSection, removeSection, moveSection, add, update, replace, remove, move, addQuery, addDataset, addParam, removeParam, editFile, deleteFile), applied all-or-nothing. For designs, editFile with edits [{find, replace}] changes a few lines without resending files. Pass baseVersion (the version you last saw); if the person picked another version on screen the result says rebased: true." + (hosted ? HOSTED_DATA : ""),
     inputSchema: { viewId: z.string(), ops: z.array(PatchOpSchema), baseVersion: z.number().int().optional() },
   }, ({ viewId, ops, baseVersion }) => withHint(call("POST", `/api/views/${id(viewId)}/patch`, { ops, ...(baseVersion !== undefined ? { baseVersion } : {}) })));
+  server.registerTool("start", {
+    description: "Optional: render a working starter for a look (with a form's layout) to build on. You can always build with render instead.",
+    inputSchema: {
+      viewId: z.string().describe("A new view id (^[A-Za-z_]\\w*$); start never replaces a view"),
+      title: z.string(),
+      summary: z.string().optional(),
+      look: z.string().describe("A look with a starter, e.g. blueprint"),
+      form: z.string().optional().describe("A form with a skeleton; default explainer"),
+    },
+  }, async ({ viewId, title, summary, look, form }) => {
+    const built = buildStarterView(recipes(), { viewId, title, summary, look, form });
+    if ("error" in built) return { content: [{ type: "text", text: built.error }], isError: true };
+    // Only a 404 means the id is free. Any other answer (a view, a 401, a 5xx, no server) stops here, with no POST.
+    // Not atomic: the HTTP API has no create-if-absent, so two concurrent starts with one id can both pass.
+    const seen = await request("GET", `/api/views/${id(viewId)}/status`);
+    if (!seen.result.isError) return { content: [{ type: "text", text: `a view with id ${viewId} already exists; pick a new id, or change it with patch` }], isError: true };
+    if (seen.status !== 404) return seen.result;
+    const out = await withHint(call("POST", "/api/views", { view: built.view }));
+    if (out.isError) return out;
+    return { ...out, content: [...out.content, { type: "text", text: `${built.replace}\n\nChange the content with patch/editFile; keep or drop anything in the starter.` }] };
+  });
   server.registerTool("status", {
     description: "Current version of a view, its problems (validation, data and screen render errors) and items no screen has confirmed yet (unverified). Check after render/patch when problems were reported.",
     inputSchema: { viewId: z.string() },

@@ -130,6 +130,13 @@ Every result carries `problems`: `{itemId?, severity, message, hint?}`.
 - `warning`: it rendered, but something needs attention: a missing media file, or a design check (`design: text overflows…`, `design: the drawing is flat…`, `design: a 3D scene is shown in a card…`). Fix design warnings the way the message says.
 - `unverified`: no screen has drawn and checked it yet. Not a failure; for a `design`, check `status` again in a few seconds.
 
+## Recipes (optional)
+
+- `aurora_guide({"find": "<what you are making>"})` suggests a form, a look and a motion for it.
+- `aurora_guide({"recipe": "look/blueprint"})` opens one; a look with a starter names the `start` call that renders it.
+
+Recipes and starters are options; build from scratch whenever you have a better idea.
+
 <!--local-->## Without the MCP tools
 
 The same operations work over HTTP: `POST localhost:4317/api/views {view}`, `POST /api/views/<id>/patch {ops, baseVersion}`, `GET /api/views/<id>/status`, and `POST /api/views/<id>/look {sizes?, section?}`, which saves the pictures and returns their file paths with a caption each: open them to look. Or append JSON lines to `<project>/.aurora/views/<name>.ndjson`: the first line is a view, each later line is `{"ops": [...], "baseVersion": N}`. aurora writes problems to `<name>.problems.json` next to it after every line. The folder is watched only when aurora's MCP server runs in that project, or after `aurora watch <project>`.<!--/local-->

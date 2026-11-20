@@ -27,10 +27,10 @@ async function connect(reply: Parameters<typeof fakeFetch>[0], extra: { hosted?:
 
 const view = { v: 2, id: "demo", title: "Demo", sections: [{ id: "main", layout: "grid", items: [{ id: "a", c: { type: "text", md: "hi" } }] }] };
 
-test("lists the ten tools", async () => {
+test("lists the eleven tools", async () => {
   const { client } = await connect(() => ({ body: {} }));
   const { tools } = await client.listTools();
-  expect(tools.map((t) => t.name).sort()).toEqual(["aurora_guide", "compose", "events", "look", "patch", "profile", "render", "status", "variants", "version"]);
+  expect(tools.map((t) => t.name).sort()).toEqual(["aurora_guide", "compose", "events", "look", "patch", "profile", "render", "start", "status", "variants", "version"]);
   for (const t of tools) expect(t.description!.length).toBeGreaterThan(20);
 });
 
@@ -137,4 +137,248 @@ test("a render with problems points at the guide; a clean one doesn't", async ()
   expect(text(await client.callTool({ name: "render", arguments: { view } }))).toContain("read aurora_guide");
   problems = [];
   expect(text(await client.callTool({ name: "render", arguments: { view } }))).not.toContain("aurora_guide");
+});
+
+test("the render tool's description and input schema are byte-identical to before recipes", async () => {
+  const { readFileSync } = await import("node:fs");
+  const before = JSON.parse(readFileSync(new URL("./fixtures/render-tool.json", import.meta.url), "utf8"));
+  for (const hosted of [false, true]) {
+    const { client } = await connect(() => ({ body: {} }), { hosted });
+    const t = (await client.listTools()).tools.find((x) => x.name === "render")!;
+    expect(JSON.stringify({ description: t.description, inputSchema: t.inputSchema }, null, 2)).toBe(JSON.stringify(before[hosted ? "hosted" : "local"], null, 2));
+  }
+});
+
+// ---- recipes over MCP ----
+
+const FORBID = [/`(look|profile|variants|events|compose)`/, /localhost/, /\.ndjson/, /\/abs\//, /\.aurora\/views/, /absolute (local )?path/];
+const STARTERS = ["editorial-paper", "blueprint", "seismograph"];
+const guide = (client: Client, args: Record<string, unknown>) =>
+  client.callTool({ name: "aurora_guide", arguments: args }).catch((e: Error) => ({ isError: true, content: [{ text: e.message }] }));
+
+test("aurora_guide with no arguments adds the optional recipes section and stays under 20,000 characters", async () => {
+  for (const hosted of [false, true]) {
+    const { client } = await connect(() => ({ body: {} }), { hosted });
+    const t = text(await guide(client, {}));
+    expect(t).toContain("## Recipes (optional)");
+    expect(t).toContain("Recipes and starters are options; build from scratch whenever you have a better idea.");
+    expect(t).toContain('aurora_guide({"find"');
+    expect(t).toContain('aurora_guide({"recipe"');
+    expect(t.length).toBeLessThan(20_000);
+  }
+});
+
+test("server instructions mention the optional recipes", async () => {
+  const { client } = await connect(() => ({ body: {} }));
+  expect(client.getInstructions()).toContain('Optional recipes (a form, a look, a motion) are there if you want them: aurora_guide({"find": "<what you are making>"}).');
+});
+
+test("aurora_guide find ranks recipes and says they are options", async () => {
+  const { client } = await connect(() => ({ body: {} }));
+  const r = await guide(client, { find: "kids moon landing playful" });
+  expect(r.isError).toBeFalsy();
+  expect(text(r)).toContain("look/picture-book");
+  expect(text(r)).toContain("These are options");
+  expect(text(r).length).toBeLessThan(40_000);
+});
+
+test("aurora_guide recipe opens one recipe; an unknown one lists them all", async () => {
+  const { client } = await connect(() => ({ body: {} }));
+  const r = await guide(client, { recipe: "motion/fluid" });
+  expect(r.isError).toBeFalsy();
+  expect(text(r)).toContain("bounce: 0.2");
+  expect(text(r)).not.toContain("Starter: start(");
+  const bp = text(await guide(client, { recipe: "look/blueprint" }));
+  expect(bp).toContain('Starter: start({"look": "blueprint"');
+  const bad = await guide(client, { recipe: "look/nope" });
+  expect(bad.isError).toBe(true);
+  expect(text(bad)).toContain("look/blueprint");
+  expect(text(bad)).toContain("motion/fluid");
+});
+
+test("aurora_guide refuses more than one of file, find and recipe", async () => {
+  const { client } = await connect(() => ({ body: {} }));
+  const r = await guide(client, { file: "references/kit.md", find: "a landing page" });
+  expect(r.isError).toBe(true);
+  expect(text(r)).toMatch(/only one/i);
+});
+
+test("every find and recipe answer is under 40,000 characters", async () => {
+  const { recipes } = await import("../src/recipes/load.ts");
+  for (const hosted of [false, true]) {
+    const { client } = await connect(() => ({ body: {} }), { hosted });
+    for (const r of recipes()) expect(text(await guide(client, { recipe: `${r.axis}/${r.name}` })).length, `${r.axis}/${r.name}`).toBeLessThan(40_000);
+    for (const need of ["", "a landing page for a startup", "x".repeat(5000)]) expect(text(await guide(client, { find: need })).length).toBeLessThan(40_000);
+  }
+});
+
+test("hosted aurora_guide recipe passes the hosted forbid list", async () => {
+  const { client } = await connect(() => ({ body: {} }), { hosted: true });
+  const t = text(await guide(client, { recipe: "look/seismograph" }));
+  expect(t).toContain("Starter: start(");
+  for (const bad of FORBID) expect(t).not.toMatch(bad);
+});
+
+test("resources: the guide and one per recipe, the same text the guide tool gives", async () => {
+  const { client } = await connect(() => ({ body: {} }));
+  const { resources } = await client.listResources();
+  const uris = resources.map((r) => r.uri);
+  expect(uris).toContain("aurora://guide");
+  expect(uris).toContain("aurora://recipes/motion/fluid");
+  expect(resources.find((r) => r.uri === "aurora://recipes/motion/fluid")!.mimeType).toBe("text/markdown");
+  const read = await client.readResource({ uri: "aurora://recipes/motion/fluid" });
+  expect((read.contents[0] as { text: string }).text).toBe(text(await guide(client, { recipe: "motion/fluid" })));
+  const g = await client.readResource({ uri: "aurora://guide" });
+  expect((g.contents[0] as { text: string }).text).toBe(text(await guide(client, {})));
+});
+
+test("the aurora prompt returns the guide as one user message", async () => {
+  const { client } = await connect(() => ({ body: {} }));
+  expect((await client.listPrompts()).prompts.find((p) => p.name === "aurora")!.description).toBe("aurora's method and recipes");
+  const p = await client.getPrompt({ name: "aurora" });
+  expect(p.messages).toHaveLength(1);
+  expect(p.messages[0].role).toBe("user");
+  expect((p.messages[0].content as { text: string }).text).toBe(text(await guide(client, {})));
+});
+
+test("buildStarterView fills a look's starter with a form's skeleton", async () => {
+  const { ViewSchema } = await import("@aurora/spec");
+  const { recipes } = await import("../src/recipes/load.ts");
+  const { buildStarterView } = await import("../src/recipes/start.ts");
+  const all = recipes();
+  const r = buildStarterView(all, { viewId: "x", title: "T", look: "blueprint", form: "monitor" });
+  if ("error" in r) throw new Error(r.error);
+  expect(ViewSchema.safeParse(r.view).success).toBe(true);
+  const v = r.view as { id: string; title: string; sections: { items: { c: { files: Record<string, string> } }[] }[] };
+  expect(v.id).toBe("x");
+  expect(v.title).toBe("T");
+  const files = v.sections[0].items[0].c.files;
+  expect(files["Body.tsx"]).toBe(all.find((x) => x.axis === "form" && x.name === "monitor")!.files["Body.tsx"]);
+  expect(files["App.tsx"]).toBe(all.find((x) => x.axis === "look" && x.name === "blueprint")!.files["App.tsx"]);
+  expect(JSON.stringify(r.view)).not.toMatch(/__(ID|TITLE|SUMMARY|FILE|BODY)__/);
+  expect(r.replace).toContain("Design item `page`");
+  // form defaults to the explainer
+  const d = buildStarterView(all, { viewId: "y", title: "T", summary: "S", look: "seismograph" });
+  if ("error" in d) throw new Error(d.error);
+  expect((d.view as { summary: string }).summary).toBe("S");
+  expect((d.view as typeof v).sections[0].items[0].c.files["Body.tsx"]).toBe(all.find((x) => x.axis === "form" && x.name === "explainer")!.files["Body.tsx"]);
+});
+
+test("buildStarterView names the choices when a look or form is wrong", async () => {
+  const { recipes } = await import("../src/recipes/load.ts");
+  const { buildStarterView } = await import("../src/recipes/start.ts");
+  const all = recipes();
+  const look = buildStarterView(all, { viewId: "x", title: "T", look: "nope" });
+  expect("error" in look && look.error).toContain("blueprint");
+  const form = buildStarterView(all, { viewId: "x", title: "T", look: "blueprint", form: "nope" });
+  expect("error" in form && form.error).toContain("monitor");
+  const none = buildStarterView(all, { viewId: "x", title: "T", look: "swiss-poster" });
+  expect("error" in none).toBe(true);
+  for (const n of STARTERS) expect((none as { error: string }).error).toContain(n);
+});
+
+test("every anchor in every starter's replace map occurs exactly once in the files buildStarterView builds", async () => {
+  const { recipes } = await import("../src/recipes/load.ts");
+  const { buildStarterView } = await import("../src/recipes/start.ts");
+  const all = recipes();
+  const forms = all.filter((r) => r.axis === "form" && r.files["Body.tsx"]).map((r) => r.name);
+  expect(forms.length).toBeGreaterThan(0);
+  for (const look of STARTERS)
+    for (const form of forms) {
+      const r = buildStarterView(all, { viewId: "x", title: "T", look, form });
+      if ("error" in r) throw new Error(r.error);
+      const item = (r.view as { sections: { items: { id: string; c: { files: Record<string, string> } }[] }[] }).sections[0].items[0];
+      expect(r.replace).toContain(`Design item \`${item.id}\``);
+      const anchors = [...r.replace.matchAll(/^- `([^`]+)` anchor `([^`]+)`/gm)].map((m) => ({ file: m[1], find: m[2] }));
+      expect(anchors.length).toBeGreaterThanOrEqual(2);
+      for (const a of anchors) {
+        expect(item.c.files[a.file], `${look}+${form} ${a.file}`).toBeDefined();
+        expect(item.c.files[a.file].split(a.find).length - 1, `${look}+${form} ${a.find}`).toBe(1);
+      }
+      for (const f of Object.keys(item.c.files)) expect(r.replace).toContain(`\`${f}\``);
+      expect(r.replace).toMatch(/replace `Body\.tsx` whole with `editFile`/);
+    }
+});
+
+// `start` against a real local server.
+async function localServer() {
+  const { mkdtemp } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { createFakeProvider } = await import("@aurora/engine");
+  const { startServer } = await import("../src/server.ts");
+  return startServer({ port: 0, provider: createFakeProvider({ title: "T", parts: [] }), openBrowser: () => {}, viewsDir: await mkdtemp(`${tmpdir()}/aurora-start-`), waitMs: 20, fontsOffline: true });
+}
+async function connectTo(baseUrl: string) {
+  const server = createAuroraMcpServer({ baseUrl, cwd: "/nonexistent-aurora-test", hosted: false });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: "t", version: "1" });
+  await Promise.all([server.connect(a), client.connect(b)]);
+  return client;
+}
+
+test("start renders a starter once, never echoes its files, and refuses an id that exists", async () => {
+  const srv = await localServer();
+  try {
+    const client = await connectTo(srv.url);
+    const r = await client.callTool({ name: "start", arguments: { viewId: "trip", title: "A trip", look: "blueprint", form: "monitor" } });
+    expect(r.isError).toBeFalsy();
+    const t = text(r);
+    const body = JSON.parse((r.content as { text: string }[])[0].text);
+    expect(body).toMatchObject({ viewId: "trip", version: 1 });
+    expect(body.url).toBeTruthy();
+    expect(t).toContain("Design item `page`");
+    expect(t).toContain("Change the content with patch/editFile; keep or drop anything in the starter.");
+    expect(t.length).toBeLessThan(2000);
+    expect(t).not.toContain("const CONTENT = {\n");
+    expect(t).not.toContain("import Body from");
+    const again = await client.callTool({ name: "start", arguments: { viewId: "trip", title: "Other", look: "seismograph" } });
+    expect(again.isError).toBe(true);
+    expect(text(again)).toContain("a view with id trip already exists; pick a new id, or change it with patch");
+    const st = JSON.parse(text(await client.callTool({ name: "status", arguments: { viewId: "trip" } })));
+    expect(st.version).toBe(1);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("start, then patch editFile on an anchor from its replace map, gives version 2", async () => {
+  const srv = await localServer();
+  try {
+    const client = await connectTo(srv.url);
+    const t = text(await client.callTool({ name: "start", arguments: { viewId: "e2e", title: "E2E", look: "editorial-paper", form: "story" } }));
+    const item = /Design item `([^`]+)`/.exec(t)![1];
+    const [, file, find] = /^- `([^`]+)` anchor `([^`]+)`/m.exec(t)!;
+    const p = await client.callTool({ name: "patch", arguments: { viewId: "e2e", baseVersion: 1, ops: [{ op: "editFile", id: item, path: file, edits: [{ find, replace: `${find} /* edited */` }] }] } });
+    expect(p.isError).toBeFalsy();
+    expect(JSON.parse((p.content as { text: string }[])[0].text).version).toBe(2);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("start proceeds only on a 404: a 401 or an unreachable server makes no POST", async () => {
+  const { client, calls } = await connect((c) => ({ status: 401, body: { error: "bad key" } }));
+  const r = await client.callTool({ name: "start", arguments: { viewId: "z", title: "Z", look: "blueprint" } });
+  expect(r.isError).toBe(true);
+  expect(text(r)).toContain("401");
+  expect(calls.filter((c) => c.method === "POST" && c.url.endsWith("/api/views"))).toEqual([]);
+
+  const posts: string[] = [];
+  const down = (async (url: string, init?: RequestInit) => { if (init?.method === "POST") posts.push(url); throw new Error("connect ECONNREFUSED"); }) as typeof fetch;
+  const server = createAuroraMcpServer({ baseUrl: "http://localhost:9", fetch: down, cwd: "/w", hosted: true });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  const c2 = new Client({ name: "t", version: "1" });
+  await Promise.all([server.connect(a), c2.connect(b)]);
+  const u = await c2.callTool({ name: "start", arguments: { viewId: "z", title: "Z", look: "blueprint" } });
+  expect(u.isError).toBe(true);
+  expect(text(u)).toContain("unreachable");
+  expect(posts).toEqual([]);
+});
+
+test("start with a bad look or form is an error naming the choices, with no POST", async () => {
+  const { client, calls } = await connect((c) => ({ status: 404, body: { error: "no view" } }));
+  const r = await client.callTool({ name: "start", arguments: { viewId: "z", title: "Z", look: "swiss-poster" } });
+  expect(r.isError).toBe(true);
+  expect(text(r)).toContain("blueprint");
+  expect(calls.filter((c) => c.method === "POST" && c.url.endsWith("/api/views"))).toEqual([]);
 });

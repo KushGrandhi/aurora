@@ -60,8 +60,9 @@ A story that should feel **considered and trustworthy**: a data feature, an essa
 
 Design item `page`, files `App.tsx` (the paper, masthead and colophon) and `Body.tsx` (the form's skeleton).
 
-- `App.tsx` anchor `const MASTHEAD = {`: the section name and date line over the page; replace with your own.
-- `App.tsx` anchor `const COLOPHON =`: the closing line at the foot of the page.
-- `Body.tsx` anchor `const CONTENT = {`: every word and number of the form's layout; replace them with your subject's.
+- `App.tsx` anchor `const MASTHEAD = { section: "The Long Read", date: "Thursday edition" };`: the section name and date line over the page; replace with your own.
+- `App.tsx` anchor `const COLOPHON = "Reporting and graphics by the data desk. Figures as published; sources listed at the end.";`: the closing line at the foot of the page.
+
+Each anchor is a whole line that occurs exactly once in `App.tsx`: use it as the `find` of an `editFile` edit and put your line in `replace`. `Body.tsx` is the form's skeleton filled with sample content you can't see: replace `Body.tsx` whole with `editFile` `{"content": "…"}`, a default-exported component laid out the way the form's recipe describes.
 
 The palette and fonts are on the view; change them with patch to fit the subject.
