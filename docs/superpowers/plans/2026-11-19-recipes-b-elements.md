@@ -72,6 +72,11 @@
 
 ### Task 2: Shared effects and stepped time
 
+**Task 1 binding:**
+- `Grain` is one Canvas 2D overlay per page. It is drawn from pre-made, seeded gaussian-plus-clump film-grain tiles and stepped at 18 fps. Never binary or per-pixel noise, never animated `feTurbulence`. Film (Task 6) shares this canvas.
+- `Boil` re-seeds an SVG filter every frame, so it is for small elements only. Document that limit and measure its raster cost.
+- The scroll performance test reads Chrome trace metrics (raster and paint time), not only frame timing. See `docs/superpowers/plans/2026-11-19-recipes-b-reviews.md` (b).
+
 **Files:**
 - Create: `packages/renderer/sandbox/kit/effects.tsx`
 - Modify: `kit/index.ts`, `packages/server/src/skill/kit.md`
@@ -134,6 +139,15 @@ export function Card(p: { children: ReactNode; onPress?: () => void; className?:
 
 ### Task 4: Paper cut-out elements
 
+**Task 1 binding:**
+- Export a pure `edgePath(w: number, h: number, seed: number, edge: "torn"|"cut"|"deckle"): string`. It returns a seeded SVG path in CSS pixels from the measured size. The seed test uses a fixed size.
+- Use one shared fibre texture per page, never a filter per piece.
+- Torn edges get a 1–3 px lighter fibre fringe. Shadows build up where layers stack: a two-layer drop shadow that grows with depth.
+- `Cutout` takes `jitter?: boolean`, using `useStepped` for stop-motion hand jitter.
+- Parallax moves pieces with transforms only.
+
+See the reviews file (c) and the references (Paper Cut-out).
+
 **Files:**
 - Create: `kit/paper.tsx`
 - Modify: `kit/index.ts`, `kit.md`
@@ -163,6 +177,12 @@ export function Pin(p: { at: [x: string, y: string]; children: ReactNode }): JSX
 
 ### Task 5: Low-poly neon 3D elements
 
+**Task 1 binding:**
+- **Bloom library:** `@react-three/postprocessing@2.19.1` with `postprocessing@6.39.6`, both pinned. Keep three below 0.188. Import them inside the kit only, with no import-map entry. Re-measure how much the real vite sandbox build grows; it must stay at 400 KB gzipped or less.
+- **How Bloom works:** neon colours are pushed above white (colour × 4, untone-mapped) and Bloom uses threshold 1. DPR is capped at 1.5. Use drei `PerformanceMonitor` to drop to the halo-sprite fallback.
+- **Added from the references:** `SynthSun` (a banded horizon sun and dusk sky) and `NeonText` (tube glow for HTML headings, done with CSS text-shadow layers).
+- **With WebGL off:** show a styled still scene (grid, sun, sky drawn in 2D), not a notice.
+
 **Files:**
 - Create: `kit/neon.tsx`
 - Modify: `kit/index.ts`, `kit.md`
@@ -190,6 +210,13 @@ export function Bloom(p: { strength?: number }): JSX.Element;                   
 ---
 
 ### Task 6: Silent film elements
+
+**Task 1 binding:**
+- `Film` shares Grain's canvas, so there is one canvas per page.
+- `Film` takes `aspect?: "4:3" | "full"`: a 4:3 gate with soft corners.
+- `tint` adds `"amber" | "rose"`.
+
+See the references (Silent Film).
 
 **Files:**
 - Create: `kit/film.tsx`
