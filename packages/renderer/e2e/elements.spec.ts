@@ -1,5 +1,9 @@
 import { expect, test, type APIRequestContext, type CDPSession, type Page } from "@playwright/test";
-import { mkdirSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import path from "node:path";
+import { FONTS_DIR } from "../playwright.config.ts";
+import { edgePath } from "../sandbox/kit/paper.tsx";
 
 // Style elements: the shared effects (stepped time, line boil, film grain) that the paper, film and neon elements build on.
 
@@ -637,5 +641,289 @@ test("the Fluid demo page: an earbuds settings screen from kit parts, light and 
     if (scheme === "light") await page.screenshot({ path: `${shots}/fluid-phone.png` });
     await page.keyboard.press("Escape");
     await expect(f.locator("[data-kit-sheet]")).toHaveCount(0);
+  }
+});
+
+// ---- Paper cut-out ------------------------------------------------------------------------------------------------
+
+const PAPER = readFileSync(new URL("./fixtures/elements/paper.tsx", import.meta.url), "utf8");
+
+const PIECES_APP = `
+import { Cutout, PaperStack } from "aurora/kit";
+export default function App() {
+  const box = { width: 240, height: 120 };
+  return <div style={{ padding: 40, height: 520, background: "#EFE6D2" }}>
+    <PaperStack parallax="pointer">
+      <div style={{ display: "flex", gap: 40, flexWrap: "wrap", alignItems: "flex-start" }}>
+        <Cutout className="a" color="#E8553D" seed={7} depth={1} style={box}>One</Cutout>
+        <Cutout className="b" color="#2E7D6B" seed={7} depth={3} style={box}>Two</Cutout>
+        <Cutout className="c" color="#F2B33D" seed={8} depth={2} style={box}>Three</Cutout>
+        <Cutout className="d" color="#2B3A67" seed={7} edge="cut" depth={0} style={box}>Four</Cutout>
+        <Cutout className="e" color="#FBF7EE" seed={2} edge="deckle" depth={2} style={box}>Five</Cutout>
+      </div>
+    </PaperStack>
+  </div>;
+}`;
+
+const edgeD = (f: ReturnType<typeof frame>, cls: string) => f.locator(`.${cls} [data-kit-cutout-edge]`).getAttribute("d");
+
+test("Cutout: a seeded edge path built from its measured size, one fibre texture for the page, and no CSS radius", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await show(page, request, "pp1", PIECES_APP);
+  const f = frame(page);
+  await expect(f.locator("[data-kit-cutout]")).toHaveCount(5);
+  await expect(f.locator(".a [data-kit-cutout-edge]")).toHaveAttribute("d", /^M/);
+  const [a, b, c, d] = [await edgeD(f, "a"), await edgeD(f, "b"), await edgeD(f, "c"), await edgeD(f, "d")];
+  expect(a).toBe(edgePath(240, 120, 7, "torn")); // CSS px from the measured 240×120 box, same as the pure function
+  expect(b).toBe(a); // same seed, same size: the same tear
+  expect(c).not.toBe(a);
+  expect(d).toBe(edgePath(240, 120, 7, "cut"));
+  // only torn pieces show the pale fibre core
+  await expect(f.locator(".a [data-kit-cutout-fringe]")).toHaveCount(1);
+  await expect(f.locator(".d [data-kit-cutout-fringe]")).toHaveCount(0);
+  await expect(f.locator(".e [data-kit-cutout-fringe]")).toHaveCount(0);
+  // one shared fibre pattern, referenced by every piece; no per-piece filters
+  await expect(f.locator("pattern#kit-paper-fibre")).toHaveCount(1);
+  await expect(f.locator("[data-kit-cutout-fibre]")).toHaveCount(5);
+  expect(await f.locator("[data-kit-cutout-fibre]").first().getAttribute("fill")).toBe("url(#kit-paper-fibre)");
+  await expect(f.locator("filter, feTurbulence")).toHaveCount(0);
+  // the corners come from the path, not border-radius; text is real and clipped by the same path
+  const css = await f.locator(".a").evaluate((el) => {
+    const body = el.querySelector("[data-kit-cutout-body]") as HTMLElement;
+    return { r: getComputedStyle(el).borderTopLeftRadius, br: getComputedStyle(body).borderTopLeftRadius, clip: getComputedStyle(body).clipPath, sel: getComputedStyle(body).userSelect, text: body.textContent };
+  });
+  expect(css).toMatchObject({ r: "0px", br: "0px", text: "One" });
+  expect(css.clip).toMatch(/^path\(/);
+  expect(css.sel).not.toBe("none");
+});
+
+const shadowOf = (f: ReturnType<typeof frame>, cls: string) => f.locator(`.${cls} [data-kit-cutout-paper]`).evaluate((el) => getComputedStyle(el).filter);
+const shadowSize = (filter: string) => {
+  // each drop-shadow(colour x y blur): add up offsets and blur
+  const parts = [...filter.matchAll(/drop-shadow\(([^()]*\([^()]*\))?\s*([-\d.]+)px\s+([-\d.]+)px\s+([-\d.]+)px/g)];
+  return { count: parts.length, total: parts.reduce((s, m) => s + Math.abs(Number(m[2])) + Math.abs(Number(m[3])) + Number(m[4]), 0), maxBlur: Math.max(0, ...parts.map((m) => Number(m[4]))) };
+};
+
+test("Cutout: a short two-layer contact shadow that grows with depth, never a big diffuse glow", async ({ page, request }) => {
+  await show(page, request, "pp2", PIECES_APP);
+  const f = frame(page);
+  await expect(f.locator("[data-kit-cutout]")).toHaveCount(5);
+  const [d0, d1, d2, d3] = [shadowSize(await shadowOf(f, "d")), shadowSize(await shadowOf(f, "a")), shadowSize(await shadowOf(f, "c")), shadowSize(await shadowOf(f, "b"))];
+  expect(d0.count).toBe(0);
+  expect(d1.count).toBe(2);
+  expect(d3.count).toBe(2);
+  expect(d2.total).toBeGreaterThan(d1.total);
+  expect(d3.total).toBeGreaterThan(d2.total);
+  expect(d3.maxBlur).toBeLessThanOrEqual(12);
+  // offset down and to the right
+  expect(await shadowOf(f, "b")).toMatch(/drop-shadow\([^)]*\)\s*[1-9][\d.]*px\s+[1-9]/);
+});
+
+const shift = (f: ReturnType<typeof frame>, cls: string) => f.locator(`.${cls}`).evaluate((el) => { const m = new DOMMatrix(getComputedStyle(el).translate === "none" ? "" : `translate(${getComputedStyle(el).translate.split(" ").join(",")})`); return Math.round(m.e * 10) / 10; });
+
+test("PaperStack: pointer parallax moves layers by depth on transforms only, and not at all under reduced motion", async ({ page, request }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await show(page, request, "pp3", PIECES_APP);
+  const f = frame(page);
+  await expect(f.locator("[data-kit-cutout]")).toHaveCount(5);
+  const before = { d: await edgeD(f, "b"), filter: await shadowOf(f, "b") };
+  const box = (await page.locator('[data-item="d"] iframe').boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + 100);
+  await page.mouse.move(box.x + box.width - 10, box.y + 100, { steps: 8 });
+  await expect.poll(() => shift(f, "b"), { timeout: 3000 }).toBeLessThan(-12);
+  await page.waitForTimeout(900); // the spring settles
+  const [s0, s1, s2, s3] = [await shift(f, "d"), await shift(f, "a"), await shift(f, "c"), await shift(f, "b")];
+  expect(s0).toBe(0); // the ground stays put
+  expect(Math.abs(s3)).toBeLessThanOrEqual(24);
+  expect(Math.abs(s3) / Math.abs(s1)).toBeGreaterThan(2.5);
+  expect(Math.abs(s3) / Math.abs(s1)).toBeLessThan(3.5);
+  expect(Math.abs(s2)).toBeGreaterThan(Math.abs(s1));
+  // the shadowed layer only moves: its path and filter are the same as before
+  expect(await edgeD(f, "b")).toBe(before.d);
+  expect(await shadowOf(f, "b")).toBe(before.filter);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await show(page, request, "pp4", PIECES_APP);
+  await expect(f.locator("[data-kit-cutout]")).toHaveCount(5);
+  await page.mouse.move(box.x + box.width / 2, box.y + 100);
+  await page.mouse.move(box.x + 10, box.y + 100, { steps: 8 });
+  await page.waitForTimeout(900);
+  expect(await shift(f, "b")).toBe(0);
+  expect(await shift(f, "a")).toBe(0);
+});
+
+const LABEL_APP = `
+import { Cutout } from "aurora/kit";
+export default function App() {
+  return <div style={{ padding: 16, background: "#EFE6D2" }}>
+    <Cutout className="lab" color="#FBF7EE" seed={5} depth={2}>
+      <p id="txt" style={{ margin: 0, font: "600 18px/1.35 Georgia, serif" }}>A long label that must wrap inside the paper piece at phone width without ever touching the torn edge of the paper.</p>
+    </Cutout>
+  </div>;
+}`;
+
+test("a long label inside a Cutout wraps at 390 px, keeps clear of the torn edge, and the edge follows the new height", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await show(page, request, "pp5", LABEL_APP);
+  const f = frame(page);
+  await expect(f.locator("#txt")).toBeVisible();
+  await expect(f.locator(".lab [data-kit-cutout-edge]")).toHaveAttribute("d", /^M/);
+  const m = await f.locator(".lab").evaluate((el) => {
+    const t = el.querySelector("#txt")!.getBoundingClientRect(), b = el.getBoundingClientRect();
+    const svg = el.querySelector("[data-kit-cutout-paper]") as SVGSVGElement;
+    const path = el.querySelector("[data-kit-cutout-edge]") as SVGPathElement;
+    const bb = path.getBBox();
+    return { lines: Math.round(t.height / (18 * 1.35)), inset: Math.min(t.left - b.left, b.right - t.right, t.top - b.top, b.bottom - t.bottom), h: b.height, w: b.width, svgH: svg.getBoundingClientRect().height, pathBottom: bb.y + bb.height, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+  });
+  expect(m.lines).toBeGreaterThanOrEqual(3);
+  expect(m.inset).toBeGreaterThanOrEqual(10); // padding beyond the tear amplitude
+  expect(Math.abs(m.svgH - m.h)).toBeLessThanOrEqual(1);
+  expect(Math.abs(m.pathBottom - m.h)).toBeLessThanOrEqual(8);
+  expect(m.overflow).toBeLessThanOrEqual(0);
+});
+
+const PUPPET_APP = `
+import { useState } from "react";
+import { Cutout, Pin } from "aurora/kit";
+export default function App() {
+  const [a, setA] = useState(0);
+  return <div style={{ padding: 60, height: 420, background: "#EFE6D2" }}>
+    <input id="ang" type="range" min={-25} max={25} value={a} onChange={(e) => setA(Number(e.target.value))} />
+    <Cutout className="torso" color="#E8553D" seed={3} edge="cut" depth={1} style={{ width: 160, height: 200, marginTop: 20 }}>
+      <Pin at={["50%", "20%"]} angle={a}>
+        <Cutout className="arm" color="#F2B33D" seed={4} edge="cut" depth={2} style={{ position: "absolute", left: -12, top: -12, width: 24, height: 110 }} />
+      </Pin>
+    </Cutout>
+  </div>;
+}`;
+
+const pinAngle = (f: ReturnType<typeof frame>) => f.locator("[data-kit-pin-rotor]").evaluate((el) => { const m = new DOMMatrix(getComputedStyle(el).transform === "none" ? "" : getComputedStyle(el).transform); return Math.round((Math.atan2(m.b, m.a) * 180) / Math.PI * 10) / 10; });
+
+test("Pin: a visible brad at the joint; the limb swings around it in stop-motion steps, and jumps under reduced motion", async ({ page, request }) => {
+  await show(page, request, "pp6", PUPPET_APP);
+  const f = frame(page);
+  await expect(f.locator("[data-kit-brad]")).toBeVisible();
+  const geo = await f.locator(".torso").evaluate((el) => {
+    const t = el.getBoundingClientRect(), b = el.querySelector("[data-kit-brad]")!.getBoundingClientRect();
+    const rotor = el.querySelector("[data-kit-pin-rotor]") as HTMLElement;
+    return { bx: b.left + b.width / 2 - t.left, by: b.top + b.height / 2 - t.top, size: b.width, w: t.width, h: t.height, origin: getComputedStyle(rotor).transformOrigin };
+  });
+  expect(Math.abs(geo.bx - geo.w * 0.5)).toBeLessThanOrEqual(1);
+  expect(Math.abs(geo.by - geo.h * 0.2)).toBeLessThanOrEqual(1);
+  expect(geo.size).toBeGreaterThanOrEqual(6);
+  expect(geo.size).toBeLessThanOrEqual(10);
+  expect(geo.origin).toBe("0px 0px");
+  // the limb is not clipped by the torso: it hangs below it
+  const arm = (await f.locator(".arm").boundingBox())!, torso = (await f.locator(".torso").boundingBox())!;
+  expect(arm.y + arm.height).toBeGreaterThan(torso.y + torso.height * 0.2 + 90);
+
+  // swing to 25°: it gets there in a handful of held steps, not a 60 fps glide
+  await f.locator("#ang").fill("25");
+  const seen = await f.locator("[data-kit-pin-rotor]").evaluate(async (el) => {
+    const out: number[] = [];
+    const t0 = performance.now();
+    while (performance.now() - t0 < 700) {
+      const m = new DOMMatrix(getComputedStyle(el).transform === "none" ? "" : getComputedStyle(el).transform);
+      out.push(Math.round((Math.atan2(m.b, m.a) * 180) / Math.PI * 10) / 10);
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+    return out;
+  });
+  const distinct = [...new Set(seen)];
+  expect(distinct.length).toBeGreaterThan(2);
+  expect(distinct.length).toBeLessThanOrEqual(10);
+  expect(seen.length).toBeGreaterThan(distinct.length * 2); // each angle is held for several screen frames
+  await expect.poll(() => pinAngle(f)).toBe(25);
+  // the brad does not move when the limb swings
+  const after = await f.locator("[data-kit-brad]").boundingBox();
+  const brad = await f.locator(".torso").evaluate((el) => { const b = el.querySelector("[data-kit-brad]")!.getBoundingClientRect(), t = el.getBoundingClientRect(); return b.left + b.width / 2 - t.left; });
+  expect(Math.abs(brad - geo.bx)).toBeLessThanOrEqual(1);
+  expect(after).not.toBeNull();
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await show(page, request, "pp7", PUPPET_APP);
+  await expect(f.locator("[data-kit-brad]")).toBeVisible();
+  await f.locator("#ang").fill("-20");
+  await page.waitForTimeout(50);
+  expect(await pinAngle(f)).toBe(-20);
+});
+
+const JITTER_APP = `
+import { Cutout } from "aurora/kit";
+export default function App() {
+  return <div style={{ padding: 40, background: "#EFE6D2" }}><Cutout className="j" color="#2E7D6B" seed={9} depth={1} jitter style={{ width: 200, height: 100 }}>Hand placed</Cutout></div>;
+}`;
+
+test("Cutout jitter: re-placed by hand at 12 fps (about half a pixel), and still under reduced motion", async ({ page, request }) => {
+  await show(page, request, "pp8", JITTER_APP);
+  const f = frame(page);
+  await expect(f.locator(".j")).toBeVisible();
+  const sample = () => f.locator(".j").evaluate(async (el) => {
+    const out = new Set<string>();
+    const t0 = performance.now();
+    let max = 0;
+    while (performance.now() - t0 < 1000) {
+      const m = new DOMMatrix(getComputedStyle(el).transform === "none" ? "" : getComputedStyle(el).transform);
+      out.add(`${m.e.toFixed(2)},${m.f.toFixed(2)},${m.b.toFixed(4)}`);
+      max = Math.max(max, Math.abs(m.e), Math.abs(m.f));
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+    return { distinct: out.size, max };
+  });
+  const run = await sample();
+  expect(run.distinct).toBeGreaterThanOrEqual(8);
+  expect(run.distinct).toBeLessThanOrEqual(15);
+  expect(run.max).toBeLessThanOrEqual(0.51);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await show(page, request, "pp9", JITTER_APP);
+  await expect(f.locator(".j")).toBeVisible();
+  const still = await sample();
+  expect(still.distinct).toBe(1);
+  expect(still.max).toBe(0);
+});
+
+test("the Paper demo page: a layered cut-paper explainer with a pinned puppet, light and dark, desktop and phone", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const shots = "test-results/elements";
+  mkdirSync(shots, { recursive: true });
+  // the reference fonts (Fraunces, Nunito) from this machine's font cache when it has them; stand-ins otherwise
+  for (const fam of ["fraunces", "nunito"]) {
+    const src = path.join(homedir(), ".aurora", "fonts", fam);
+    if (existsSync(path.join(src, "font.css"))) cpSync(src, path.join(FONTS_DIR, fam), { recursive: true });
+  }
+  const cdp = await page.context().newCDPSession(page);
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "no-preference" });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const palette = scheme === "light"
+      ? { page: "#efe6d2", ink: "#2a2522", accent: "#b8402b", series: ["#b8402b", "#2e7d6b", "#2b3a67"] }
+      : { page: "#1e2433", ink: "#f4ebdc", accent: "#d9573f", series: ["#d9573f", "#e8a33d", "#6fa8a0", "#3b4c86"] };
+    await show(page, request, `ppd_${scheme}`, PAPER, [], { palette, fonts: { display: "Fraunces", body: "Nunito" } });
+    const f = frame(page);
+    await expect(f.locator("h1")).toBeVisible();
+    await expect(f.locator("[data-kit-brad]").first()).toBeVisible();
+    expect(await f.locator("html").evaluate((el) => el.classList.contains("dark"))).toBe(scheme === "dark");
+    // it reads as stacked paper: many pieces, several depths, and one shared fibre texture
+    expect(await f.locator("[data-kit-cutout]").count()).toBeGreaterThanOrEqual(10);
+    await expect(f.locator("pattern#kit-paper-fibre")).toHaveCount(1);
+    await page.waitForTimeout(1500); // the opening drop-in lands
+    const box = (await page.locator('[data-item="d"] iframe').boundingBox())!;
+    await page.mouse.move(box.x + box.width * 0.7, box.y + 200, { steps: 4 });
+    await f.locator("#wave").fill("-22");
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.waitForTimeout(900);
+    await page.screenshot({ path: `${shots}/paper-${scheme}-desktop.png` });
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.waitForTimeout(900);
+    expect(await f.locator("html").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: `${shots}/paper-${scheme}-phone.png` });
+    if (scheme === "light") {
+      const perf = await scrollTrace(page, cdp);
+      console.log(`[paper perf 390] ${JSON.stringify(perf)}`);
+      expect(perf.p95).toBeLessThan(20);
+    }
   }
 });

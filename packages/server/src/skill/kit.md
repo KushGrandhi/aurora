@@ -81,6 +81,19 @@ Shared effects for a hand-made or projected-film look. Use them when the style c
 | `Boil` | `<Boil amount={1.5}><svg>…</svg></Boil>`: hand-drawn line boil, the lines wobble as if redrawn each frame (`fps`, default 12). `amount` is the wobble in px. **Small things only** (an illustration, an icon, a heading): it re-rasterises what it wraps on every frame, so never wrap a section, a chart or the page. Still under reduced motion. |
 | `Grain` | `<Grain tone="warm" />` anywhere in the design: soft film grain over the whole page, re-drawn at 18 fps. One canvas however many you add (the last one sets the options). `opacity` default 0.05, capped at 0.08; `tone`: `warm`, `cool`, `mono`. It never takes clicks. A still frame under reduced motion. |
 
+## Paper cut-out (optional)
+
+Flat hand-cut shapes layered at real depth, for stories, fables, how-nature-works explainers, crafts and education. Not for dense data or grave subjects. Use a craft palette of 4–6 flat colours on a kraft (`#EFE6D2`) or night-card (`#1E2433`) ground, with `Surface kind="paper"` behind it, and a chunky display face (Fraunces 800, Bagel Fat One, Baloo 2) with Nunito for reading.
+
+| Export | Use |
+|---|---|
+| `Cutout` | `<Cutout color="#E8553D" edge="torn" seed={3} depth={2}>…</Cutout>`: a piece of paper. `edge`: `torn` (jagged, with a pale fibre core showing at the tear), `cut` (scissor strokes) or `deckle` (soft hand-made edge). `depth` 0–3 gives a short contact shadow that grows with the depth (0 lies flat). Every piece carries the page's one fibre texture. Size it like a div (`style={{ width, height }}` or by its content). Children stay real text, clipped by the edge and padded clear of it (`style={{ "--kit-cut-pad": "8px 14px" }}` changes the padding). Give each piece its own `seed`, so no two tears match. `shape="round"` cuts a hand-cut circle or ellipse for suns, heads and wheels. `jitter` re-places it by hand 12 times a second (stop-motion idle). Tilt pieces with `style={{ rotate: "-1deg" }}`, never `transform`. Never add `border-radius` or gradients: the corners come from the cut. |
+| `PaperStack` | `<PaperStack parallax="pointer">…cutouts…</PaperStack>`: stacks its Cutouts by `depth` (higher in front) like a multiplane rig. `parallax`: `pointer` (layers slide opposite the pointer, the front ones more), `scroll`, or `none`. Only top-level pieces move; their children ride along. Position the layers yourself (absolute bands: sky, far hills, near hills, ground, overlapping by 8–20 px and tilted a degree or three). Still under reduced motion. |
+| `Pin` | `<Cutout …><Pin at={["86%", "14%"]} angle={a}><Cutout … style={{ position: "absolute", left: -10, top: -10, width: 20, height: 70 }} /></Pin></Cutout>`: a brad at the joint; the limb inside rotates around it by `angle` degrees, so puppets swing their arms instead of bending. Place the limb with its joint at the pin (negative `left`/`top`). A new `angle` is reached in held 12 fps steps that land hard; keep swings within about ±25° per beat. Limbs may hang outside the piece they are pinned to. |
+| `edgePath` | `edgePath(w, h, seed, edge)`: the outline as SVG path data in px, for drawing your own cut shape (a cut-paper bar, a sign). |
+
+Body text sits on a plain paper piece (`#FBF7EE`), never straight on a busy layer. Set the headline one word per `Cutout`, each on its own colour and tilted −2°..2°.
+
 `Reveal` and `Stagger` take `spring` (`<Reveal spring>` or `spring="gentle"`) to enter on a spring instead of the usual tween. `Grab` takes `momentum` so a thrown part keeps turning time for a moment before it settles.
 
 ## The pattern

@@ -19,3 +19,4 @@ export { useStepped, Boil, Grain } from "./effects.tsx";
 export { Display } from "./type.tsx";
 export { Segmented, Toggle, Counter, Card } from "./controls-fluid.tsx";
 export { Sheet } from "./sheet.tsx";
+export { Cutout, PaperStack, Pin, edgePath } from "./paper.tsx";

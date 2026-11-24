@@ -102,6 +102,12 @@ test("kit reference documents every kit export", () => {
   for (const name of ["Scene", "Metal", "Glass", "Glow", "Paint", "useToken", "Label", "Stage", "Panel", "Stat", "useClock", "ControlBar", "Scrubber", "Grab", "useFocus", "useStory", "useParam", "useScroll", "span", "useScrub", "useScrollStep", "Reveal", "Stagger", "PhaseDial", "Legend"]) expect(md).toContain(`\`${name}\``);
 });
 
+test("kit reference documents the Paper cut-out elements", () => {
+  const md = files["references/kit.md"];
+  for (const name of ["Cutout", "PaperStack", "Pin", "edgePath"]) expect(md).toContain(`\`${name}\``);
+  for (const s of ["torn", "deckle", "jitter", "parallax", "depth"]) expect(md).toContain(s);
+});
+
 test("kit reference documents the Fluid elements and the mesh surface", () => {
   const md = files["references/kit.md"];
   for (const name of ["Display", "Segmented", "Toggle", "Sheet", "Counter", "Card"]) expect(md).toContain(`\`${name}\``);
