@@ -144,7 +144,7 @@ const DEPTHS: [number, number, number, number, number, number, number, number][]
 const CSS = `
 [data-kit-cutout] { position: relative; isolation: isolate; box-sizing: border-box; border-radius: 0; }
 [data-kit-cutout-paper] { position: absolute; left: 0; top: 0; overflow: visible; z-index: -1; pointer-events: none; }
-[data-kit-cutout-body] { position: relative; box-sizing: border-box; min-height: 100%; height: 100%; padding: var(--kit-cut-pad, 16px 20px); border-radius: 0; }
+[data-kit-cutout-body] { position: relative; box-sizing: border-box; min-height: 100%; height: 100%; padding: var(--kit-cut-pad, 16px 20px); border-radius: 0; overflow-wrap: anywhere; }
 [data-kit-cutout-pins] { position: absolute; inset: 0; pointer-events: none; }
 [data-kit-pin] { position: absolute; width: 0; height: 0; pointer-events: auto; z-index: 1; }
 ${DEPTHS.map(([a, b, c, d, e, f, al, bl], i) => `[data-kit-cutout][data-depth="${i + 1}"] > [data-kit-cutout-paper] { filter: ${SH(a, b, c, d, e, f, "40, 25, 10", al, bl)}; }
@@ -267,7 +267,7 @@ function Piece({ children, color, edge = "torn", seed = 1, depth = 1, shape = "r
   const stack: CSSProperties = layer ? { zIndex: d, translate: `calc(var(--kit-paper-x, 0px) * ${d}) calc(var(--kit-paper-y, 0px) * ${d})`, willChange: layer === "moving" && d ? "transform" : undefined } : {};
   return (
     <div ref={ref} data-kit-cutout="" data-edge={edge} data-depth={d} data-seed={seed} className={className}
-      style={{ ["--kit-cut-pad" as string]: shape === "round" ? "18% 16%" : PAD[edge], ...stack, ...(transform ? { transform, willChange: "transform" } : {}), ...style }}>
+      style={{ ["--kit-cut-pad" as string]: shape === "round" ? `${Math.round(0.15 * h + 6)}px ${Math.round(0.15 * w + 6)}px` : PAD[edge], ...stack, ...style, ...(transform ? { transform: [style?.transform, transform].filter(Boolean).join(" "), willChange: "transform" } : {}) }}>
       {paper}
       <InStack.Provider value={false}>
         <div data-kit-cutout-body="" style={paths ? { clipPath: `path('${paths.d}')` } : undefined}>{rest}</div>

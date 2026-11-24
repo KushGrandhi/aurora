@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type CDPSession, type Page } from "@playwright/test";
-import { cpSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { FONTS_DIR } from "../playwright.config.ts";
@@ -883,15 +883,46 @@ test("Cutout jitter: re-placed by hand at 12 fps (about half a pixel), and still
   expect(still.max).toBe(0);
 });
 
+const SNAG_APP = `
+import { Cutout } from "aurora/kit";
+export default function App() {
+  return <div style={{ padding: 16, background: "#EFE6D2" }}>
+    <Cutout className="narrow" color="#FBF7EE" seed={5} depth={1} style={{ width: 180 }}>See aurorapapercutoutreference0123456789abcd for more.</Cutout>
+    <Cutout className="oval" color="#F2B33D" shape="round" seed={6} depth={1} style={{ width: 300, height: 100, marginTop: 24 }}>Sun</Cutout>
+    <Cutout className="tilt" color="#2E7D6B" seed={7} depth={1} jitter style={{ width: 160, height: 80, marginTop: 24, transform: "rotate(10deg)" }}>Tilted</Cutout>
+  </div>;
+}`;
+
+test("Cutout: an unbroken token wraps inside the pad, round pads follow the measured size, and a user transform composes with jitter", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await show(page, request, "pp10", SNAG_APP);
+  const f = frame(page);
+  await expect(f.locator(".oval [data-kit-cutout-edge]")).toHaveAttribute("d", /^M/);
+  const body = await f.locator(".narrow [data-kit-cutout-body]").evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
+  expect(body.sw).toBeLessThanOrEqual(body.cw);
+  const pad = await f.locator(".oval [data-kit-cutout-body]").evaluate((el) => { const s = getComputedStyle(el); return { top: parseFloat(s.paddingTop), left: parseFloat(s.paddingLeft) }; });
+  expect(pad.top).toBeCloseTo(0.15 * 100 + 6, 0);
+  expect(pad.left).toBeCloseTo(0.15 * 300 + 6, 0);
+  // the user's rotate(10deg) survives the hand jitter (±0.4°)
+  const deg = await f.locator(".tilt").evaluate((el) => { const m = new DOMMatrix(getComputedStyle(el).transform); return (Math.atan2(m.b, m.a) * 180) / Math.PI; });
+  expect(deg).toBeGreaterThan(9.5);
+  expect(deg).toBeLessThan(10.5);
+});
+
 test("the Paper demo page: a layered cut-paper explainer with a pinned puppet, light and dark, desktop and phone", async ({ page, request }) => {
   test.setTimeout(120_000);
   const shots = "test-results/elements";
   mkdirSync(shots, { recursive: true });
-  // the reference fonts (Fraunces, Nunito) from this machine's font cache when it has them; stand-ins otherwise
-  for (const fam of ["fraunces", "nunito"]) {
-    const src = path.join(homedir(), ".aurora", "fonts", fam);
-    if (existsSync(path.join(src, "font.css"))) cpSync(src, path.join(FONTS_DIR, fam), { recursive: true });
+  // Stand-in fonts by default, so screenshots match on every machine. With AURORA_E2E_REAL_FONTS=1 the reference fonts
+  // (Fraunces, Nunito) come from this machine's font cache for this test only, and are removed again afterwards.
+  const copied: string[] = [];
+  if (process.env.AURORA_E2E_REAL_FONTS === "1") {
+    for (const fam of ["fraunces", "nunito"]) {
+      const src = path.join(homedir(), ".aurora", "fonts", fam), dst = path.join(FONTS_DIR, fam);
+      if (existsSync(path.join(src, "font.css")) && !existsSync(dst)) { cpSync(src, dst, { recursive: true }); copied.push(dst); }
+    }
   }
+  try {
   const cdp = await page.context().newCDPSession(page);
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "no-preference" });
@@ -907,7 +938,7 @@ test("the Paper demo page: a layered cut-paper explainer with a pinned puppet, l
     // it reads as stacked paper: many pieces, several depths, and one shared fibre texture
     expect(await f.locator("[data-kit-cutout]").count()).toBeGreaterThanOrEqual(10);
     await expect(f.locator("pattern#kit-paper-fibre")).toHaveCount(1);
-    await page.waitForTimeout(1500); // the opening drop-in lands
+    await page.waitForTimeout(1500); // fonts load and the puppet settles
     const box = (await page.locator('[data-item="d"] iframe').boundingBox())!;
     await page.mouse.move(box.x + box.width * 0.7, box.y + 200, { steps: 4 });
     await f.locator("#wave").fill("-22");
@@ -925,5 +956,8 @@ test("the Paper demo page: a layered cut-paper explainer with a pinned puppet, l
       console.log(`[paper perf 390] ${JSON.stringify(perf)}`);
       expect(perf.p95).toBeLessThan(20);
     }
+  }
+  } finally {
+    for (const d of copied) rmSync(d, { recursive: true, force: true });
   }
 });
