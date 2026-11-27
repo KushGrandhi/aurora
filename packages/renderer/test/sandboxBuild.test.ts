@@ -38,3 +38,12 @@ test("commonjs libraries keep their named exports", async () => {
   expect(typeof (await load("react-dom.js")).createPortal).toBe("function");
   expect(typeof (await load("gsap.js")).gsap.to).toBe("function");
 });
+
+test("the kit carries its own bloom: postprocessing is bundled into kit.js by name, and the kit stays small", async () => {
+  const { gzipSync } = await import("node:zlib");
+  const kit = readFileSync(path.join(out, "kit.js"));
+  // 26.7 KB gzipped before the neon elements; the budget for them is 400 KB more
+  expect(gzipSync(kit, { level: 9 }).length).toBeLessThan(26_700 + 400_000);
+  const chunks = files(out).filter((f) => f.endsWith(".js"));
+  expect(chunks.some((f) => /BloomEffect|KawaseBlurPass|MipmapBlurPass/.test(readFileSync(f, "utf8")))).toBe(true);
+});

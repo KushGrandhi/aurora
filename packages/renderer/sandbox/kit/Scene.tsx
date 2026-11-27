@@ -1,7 +1,7 @@
-import { Component, useEffect, useRef, useState, type ReactNode } from "react";
+import { Children, Component, createContext, isValidElement, useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { ContactShadows, Environment, Lightformer, OrbitControls } from "@react-three/drei";
-import { BackSide, Box3, Vector3, type Group } from "three";
+import { BackSide, Box3, Vector3, type Group, type Mesh, type Object3D } from "three";
 
 type Vec3 = [number, number, number];
 export type SceneProps = { children: ReactNode; camera?: Vec3; target?: Vec3; autoRotate?: boolean; shadows?: boolean; className?: string };
@@ -15,6 +15,47 @@ function hasWebGL(): boolean {
   }
 }
 
+/** Lets a part inside the scene cap its pixel ratio (Bloom caps it at 1.5); the cap is lifted when it unmounts. */
+export const SceneDpr = createContext<((max: number) => void) | null>(null);
+
+/**
+ * A picture to show instead of the no-WebGL notice: the first child part (searched through elements and fragments)
+ * whose component carries a `kitStill`, e.g. the neon parts draw a still of a neon horizon.
+ */
+function stillOf(children: ReactNode, depth = 0): ComponentType | undefined {
+  if (depth > 4) return undefined;
+  for (const c of Children.toArray(children)) {
+    if (!isValidElement(c)) continue;
+    const still = typeof c.type === "string" ? undefined : (c.type as { kitStill?: ComponentType }).kitStill;
+    if (still) return still;
+    const inner = stillOf((c.props as { children?: ReactNode }).children, depth + 1);
+    if (inner) return inner;
+  }
+  return undefined;
+}
+
+/** The scene's bounding box without its backdrop (sky, sun, grid floor: anything marked `userData.kitBackdrop`). */
+const part = new Box3();
+function modelBox(root: Object3D, box: Box3): Box3 {
+  box.makeEmpty();
+  root.updateWorldMatrix(true, true);
+  const visit = (o: Object3D) => {
+    if (o.userData.kitBackdrop) return;
+    const g = (o as Mesh).geometry;
+    const inst = o as Object3D & { isInstancedMesh?: boolean; boundingBox: Box3 | null; computeBoundingBox(): void };
+    if (inst.isInstancedMesh) {
+      inst.computeBoundingBox();
+      if (inst.boundingBox) box.union(part.copy(inst.boundingBox).applyMatrix4(o.matrixWorld));
+    } else if (g?.isBufferGeometry) {
+      if (!g.boundingBox) g.computeBoundingBox();
+      if (g.boundingBox) box.union(part.copy(g.boundingBox).applyMatrix4(o.matrixWorld));
+    }
+    o.children.forEach(visit);
+  };
+  visit(root);
+  return box;
+}
+
 function Fallback({ error }: { error?: string }) {
   return (
     <div data-kit-fallback className="grid h-full min-h-40 w-full place-items-center rounded-2xl bg-surface p-6 text-center text-sm text-muted ring-1 ring-hair">
@@ -24,14 +65,16 @@ function Fallback({ error }: { error?: string }) {
 }
 
 /** Keeps a crashing scene from blanking the page. The error still reaches aurora (React logs it), so it is reported. */
-class Guard extends Component<{ children: ReactNode }, { error?: string }> {
+class Guard extends Component<{ children: ReactNode; still?: ComponentType }, { error?: string }> {
   state: { error?: string } = {};
   static getDerivedStateFromError(e: unknown) {
     return { error: String((e as Error)?.message ?? e) };
   }
   render() {
     if (this.state.error === undefined) return this.props.children;
-    return /webgl/i.test(this.state.error) ? <Fallback /> : <Fallback error={this.state.error} />;
+    const Still = this.props.still;
+    if (/webgl/i.test(this.state.error)) return Still ? <Still /> : <Fallback />;
+    return <Fallback error={this.state.error} />;
   }
 }
 
@@ -58,7 +101,7 @@ function Floor({ of }: { of: React.RefObject<Group> }) {
   const frames = useRef(0);
   useFrame(() => {
     if (y !== undefined || !of.current || ++frames.current < 3) return;
-    const box = new Box3().setFromObject(of.current);
+    const box = modelBox(of.current, new Box3());
     setY(Number.isFinite(box.min.y) ? box.min.y - 0.02 : 0);
   });
   return y === undefined ? null : <ContactShadows position={[0, y, 0]} opacity={0.4} scale={24} blur={2.6} far={12} resolution={512} />;
@@ -77,7 +120,7 @@ function ModelRect({ of }: { of: React.RefObject<Group> }) {
   useFrame(({ clock }) => {
     if (!of.current || clock.elapsedTime - last.current < 0.5) return;
     last.current = clock.elapsedTime;
-    box.current.setFromObject(of.current);
+    modelBox(of.current, box.current);
     if (box.current.isEmpty()) return;
     const { min, max } = box.current;
     let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
@@ -120,18 +163,23 @@ function Controls({ target, autoRotate }: { target: Vec3; autoRotate: boolean })
  */
 export function Scene({ children, camera = [6, 4, 8], target = [0, 0, 0], autoRotate = true, shadows = true, className = "" }: SceneProps) {
   const [ok] = useState(hasWebGL);
+  const [maxDpr, setMaxDpr] = useState(2);
+  const cap = useCallback((max: number) => setMaxDpr(max), []);
   const group = useRef<Group>(null);
-  if (!ok) return <Fallback />;
+  const Still = stillOf(children);
+  if (!ok) return Still ? <div data-kit-scene className={`relative h-full w-full ${className}`}><Still /></div> : <Fallback />;
   return (
     <div data-kit-scene className={`relative h-full w-full ${className}`}>
-      <Guard>
-        <Canvas shadows={shadows} dpr={[1, 2]} camera={{ position: camera, fov: 35 }} gl={{ antialias: true, alpha: true }} style={{ touchAction: "none" }}>
+      <Guard still={Still}>
+        <Canvas shadows={shadows} dpr={[1, maxDpr]} camera={{ position: camera, fov: 35 }} gl={{ antialias: true, alpha: true }} style={{ touchAction: "none" }}>
           <Studio />
           <ambientLight intensity={0.25} />
           <directionalLight castShadow={shadows} position={[5, 9, 6]} intensity={1.5} shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004}>
             <orthographicCamera attach="shadow-camera" args={[-8, 8, 8, -8, 0.5, 40]} />
           </directionalLight>
-          <group ref={group}>{children}</group>
+          <SceneDpr.Provider value={cap}>
+            <group ref={group}>{children}</group>
+          </SceneDpr.Provider>
           {shadows && <Floor of={group} />}
           <ModelRect of={group} />
           <Controls target={target} autoRotate={autoRotate} />

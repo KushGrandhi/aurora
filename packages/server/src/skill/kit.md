@@ -94,6 +94,22 @@ Flat hand-cut shapes layered at real depth, for stories, fables, how-nature-work
 
 Body text sits on a plain paper piece (`#FBF7EE`), never straight on a busy layer. Set the headline one word per `Cutout`, each on its own colour and tilted −2°..2°.
 
+## Low-poly neon (optional)
+
+Synthwave at dusk: a violet void, faceted solids, glowing tubes and a grid racing to a banded sun. For music, games, retro computing, night and city subjects, launches and one strong 3D moment. Not for long reading, dense data or sober subjects. Use the `Scene` parts below with `autoRotate={false} shadows={false}` and a low camera (`camera={[0, 1.6, 9]} target={[0, 1, 0]}` puts the horizon at about 40% of the height). Night on the dark stage, daylight vaporwave on the light one: every part follows the theme.
+
+| Export | Use |
+|---|---|
+| `SynthSun` | `<SynthSun />`: the dusk sky (near-black violet to a magenta haze, sparse stars) and a big banded sun half sunk in the horizon. It rises a little on load. `size` scales the sun. |
+| `NeonGrid` | `<NeonGrid color="#FF2BD6" fade={40} />`: the horizon grid floor. Lines brighten toward the camera, scroll toward the viewer and fade into the haze by `fade` units; it draws in from the horizon on load and fogs distant scenery into the same haze. |
+| `Neon` | `<mesh><tubeGeometry args={[curve, 200, 0.04, 8]} /><Neon color="#00F0FF" /></mesh>`: a neon tube or edge (rings, crests, outlines). `intensity` 0..2. Only glows with `Bloom` in the scene. Keep tubes thin (radius 0.02–0.06). |
+| `Bloom` | `<Bloom />` once inside the `Scene`: the glow. Only neon blooms; facets stay crisp. It caps the pixel ratio at 1.5 and falls back to a cheaper halo by itself on slow devices. `strength` default 1.4. |
+| `Toon` | `<Toon color="#3D1A6E" steps={3} />`: cel shading in flat bands, one tone per facet. The material for solids next to the neon (dark facets near `#1A0B33`–`#3D1A6E`). |
+| `LowPoly` | `<LowPoly jitter={0.08}>meshes…</LowPoly>`: flat-shades every mesh inside so you can count its faces; `jitter` roughens the vertices. Use low segment counts (icosahedron detail 0–1, cylinders 6–8 sides, terrain 24–48). `backdrop` marks scenery (mountains on the horizon) so it does not count as the model panels must avoid. |
+| `NeonText` | `<NeonText as="h1" color="#FF2BD6">Night drive</NeonText>`: a headline that glows like a tube (white core, coloured halo), uppercase and tracked open. One headline only; body text stays crisp, never glowing. |
+
+Without WebGL a scene holding these parts shows a still picture of the same horizon (sky, sun, ridge, grid) instead of a notice. Put text panels top-left or top-right above the horizon, never over the sun; body copy goes on a dark glass panel (`rgba(11,2,33,.66)`, blur, 1px tube-coloured border at 40%, radius 0–4px). Fonts: `Audiowide` or `Tilt Neon` for display, `Space Grotesk` or `Exo 2` for text.
+
 `Reveal` and `Stagger` take `spring` (`<Reveal spring>` or `spring="gentle"`) to enter on a spring instead of the usual tween. `Grab` takes `momentum` so a thrown part keeps turning time for a moment before it settles.
 
 ## The pattern

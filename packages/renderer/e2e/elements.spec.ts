@@ -150,6 +150,36 @@ async function scrollTrace(page: Page, cdp: CDPSession): Promise<Run> {
   return { p95: +sorted[Math.floor(sorted.length * 0.95)].toFixed(1), over20: gaps.filter((g) => g > 20).length, raster: ms("RasterTask"), paint: ms("Paint"), gpu: ms("GPUTask"), dropped };
 }
 
+/**
+ * Whether the browser is capping frames (macOS low-power or battery throttling holds rAF at 30 fps or less): 1 s of
+ * rAF gaps with a median of 30 ms or more and almost no spread, or a discharging battery. Frame-time gates are then
+ * logged instead of asserted, so a throttled machine cannot fail them falsely; on a normal machine they stay gates.
+ */
+async function framesCapped(page: Page): Promise<{ capped: boolean; why: string }> {
+  return page.evaluate(async () => {
+    const gaps: number[] = [];
+    let last = 0;
+    const end = performance.now() + 1000;
+    await new Promise<void>((res) => { const f = (t: number) => { if (last) gaps.push(t - last); last = t; if (t < end) requestAnimationFrame(f); else res(); }; requestAnimationFrame(f); });
+    gaps.sort((a, b) => a - b);
+    const q = (k: number) => gaps[Math.min(gaps.length - 1, Math.floor(gaps.length * k))];
+    const median = q(0.5), spread = q(0.9) - q(0.1);
+    type Battery = { charging: boolean };
+    const battery = await (navigator as Navigator & { getBattery?: () => Promise<Battery> }).getBattery?.().catch(() => undefined);
+    const discharging = battery ? !battery.charging : false;
+    const capped = (median >= 30 && spread < 3) || discharging;
+    return { capped, why: `rAF median ${median.toFixed(1)} ms, spread ${spread.toFixed(1)} ms, battery ${battery ? (battery.charging ? "charging" : "discharging") : "unknown"}` };
+  });
+}
+
+/** Asserts a frame-time gate, or only logs it when the browser is capping frames. */
+async function frameGate(page: Page, label: string, gate: () => void) {
+  const { capped, why } = await framesCapped(page);
+  if (!capped) return gate();
+  console.log(`[${label}] frame-time gate skipped, the browser is capping frames (${why})`);
+  test.info().annotations.push({ type: "perf-skipped", description: `${label}: ${why}` });
+}
+
 const GRAIN_ONLY = EFFECTS.replace("<Boil amount={1.5}><Sketch /></Boil>", "<Sketch />");
 const BOIL_ONLY = EFFECTS.replace('<Grain tone="warm" />', "");
 const PLAIN = EFFECTS.replace('<Grain tone="warm" />', "").replace("<Boil amount={1.5}><Sketch /></Boil>", "<Sketch />");
@@ -192,8 +222,10 @@ test("the effects page scrolls at phone width with frames under 20 ms, and the t
   const perf = { withFx, grainOnly, boilOnly, plain };
   console.log(`[elements perf 390] ${JSON.stringify(perf)}`);
   test.info().annotations.push({ type: "perf", description: JSON.stringify(perf) });
-  expect(withFx.p95).toBeLessThan(20);
-  expect(withFx.over20).toBeLessThanOrEqual(Math.max(3, plain.over20 + 3));
+  await frameGate(page, "elements perf 390", () => {
+    expect(withFx.p95).toBeLessThan(20);
+    expect(withFx.over20).toBeLessThanOrEqual(Math.max(3, plain.over20 + 3));
+  });
   // grain and boil add little raster and paint over the same page without them
   expect(withFx.raster + withFx.paint).toBeLessThan(plain.raster + plain.paint + 150);
 });
@@ -238,8 +270,10 @@ test("on a tall card the grain canvas covers what the reader sees, not the whole
     expect(px.w).toBe(px.cw); // still CSS-pixel resolution
     expect(px.h).toBe(px.ch);
   }
-  expect(tall.p95).toBeLessThan(20);
-  expect(tall.over20).toBe(0);
+  await frameGate(page, "elements perf 390 tall", () => {
+    expect(tall.p95).toBeLessThan(20);
+    expect(tall.over20).toBe(0);
+  });
   expect(tall.raster + tall.paint).toBeLessThan(tallPlain.raster + tallPlain.paint + 150);
 });
 
@@ -954,10 +988,182 @@ test("the Paper demo page: a layered cut-paper explainer with a pinned puppet, l
     if (scheme === "light") {
       const perf = await scrollTrace(page, cdp);
       console.log(`[paper perf 390] ${JSON.stringify(perf)}`);
-      expect(perf.p95).toBeLessThan(20);
+      await frameGate(page, "paper perf 390", () => expect(perf.p95).toBeLessThan(20));
     }
   }
   } finally {
     for (const d of copied) rmSync(d, { recursive: true, force: true });
+  }
+});
+
+// ---- Low-poly neon 3D ---------------------------------------------------------------------------------------------
+
+const NEON = readFileSync(new URL("./fixtures/elements/neon.tsx", import.meta.url), "utf8");
+const status = async (request: APIRequestContext, id: string) => (await request.get(`/api/views/${id}/status`)).json();
+const pageDesign = (app: string) => ({ ...design(app), display: "page" });
+async function showPage(page: Page, request: APIRequestContext, id: string, app: string, view: Record<string, unknown> = {}) {
+  await page.goto(`/#${id}`);
+  await expect(page.locator(".conn.up")).toBeVisible();
+  const r = await request.post("/api/views", { data: { view: { v: 2, id, title: "Neon", sections: [{ id: "s", layout: "grid", items: [{ id: "d", span: 12, c: pageDesign(app) }] }], ...view } } });
+  expect(r.status(), await r.text()).toBe(200);
+}
+
+const NEON_MIN = `
+import { Scene, Stage, Panel, LowPoly, Neon, NeonGrid, Bloom, Toon } from "aurora/kit";
+export default function App() {
+  return (
+    <Stage scene={<Scene camera={[0, 1.6, 9]} target={[0, 1, 0]} autoRotate={false} shadows={false}>
+      <NeonGrid />
+      <LowPoly><mesh position={[0, 1, 0]}><icosahedronGeometry args={[1, 0]} /><Toon color="#3D1A6E" /></mesh></LowPoly>
+      <mesh position={[0, 1, 0]} rotation-x={1.3}><torusGeometry args={[1.5, 0.04, 8, 96]} /><Neon color="#FF2BD6" /></mesh>
+      <Bloom />
+    </Scene>}>
+      <Panel at="top-left"><h2 id="title">Neon</h2></Panel>
+    </Stage>
+  );
+}`;
+
+test("a neon scene (LowPoly mesh, Neon tube, NeonGrid, Bloom) renders a canvas with the composer on and no design warning", async ({ page, request }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await showPage(page, request, "neon1", NEON_MIN);
+  const f = frame(page);
+  await expect(f.locator("#title")).toBeVisible();
+  await expect(f.locator("canvas")).toHaveCount(1);
+  await expect(f.locator("canvas")).toHaveAttribute("data-kit-bloom", "composer");
+  await expect.poll(async () => (await status(request, "neon1")).unverified).toEqual([]);
+  expect((await status(request, "neon1")).problems).toEqual([]);
+});
+
+// One neon ring on the dark void, framed so nothing else is in shot; the screenshot is read back in the page.
+const RING = (bloom: string) => `
+import { Scene, Neon, Bloom } from "aurora/kit";
+export default function App() {
+  return <div style={{ height: "100vh", background: "#0B0221" }}><Scene camera={[0, 0, 8]} autoRotate={false} shadows={false}>
+    <mesh><torusGeometry args={[1.6, 0.03, 8, 128]} /><Neon color="#FF2BD6" /></mesh>${bloom}
+  </Scene></div>;
+}`;
+
+// How many pixels are lit but not part of the tube's core: the halo the glow spills onto the dark around the tube.
+async function glowPixels(page: Page) {
+  await page.waitForTimeout(1200);
+  const png = (await page.locator('[data-item="d"] iframe').screenshot()).toString("base64");
+  return page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = img.width; c.height = img.height;
+    const g = c.getContext("2d")!;
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    let halo = 0, core = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      const v = Math.max(d[i], d[i + 1], d[i + 2]) - 33; // over the #0B0221 ground
+      if (v > 200) core++; else if (v > 14) halo++;
+    }
+    return { halo, core };
+  }, png);
+}
+
+test("Neon really glows: Bloom spills a soft halo around the tube, the halo fallback glows too, and without Bloom it does not", async ({ page, request }) => {
+  test.setTimeout(60_000);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.setViewportSize({ width: 900, height: 700 });
+  await showPage(page, request, "neon2", RING(""));
+  await expect(frame(page).locator("canvas")).toHaveCount(1);
+  const none = await glowPixels(page);
+  await showPage(page, request, "neon3", RING("<Bloom />"));
+  await expect(frame(page).locator("canvas")).toHaveAttribute("data-kit-bloom", "composer");
+  const bloom = await glowPixels(page);
+  await showPage(page, request, "neon4", RING("<Bloom halo />"));
+  await expect(frame(page).locator("canvas")).toHaveAttribute("data-kit-bloom", "halo");
+  const halo = await glowPixels(page);
+  console.log(`[neon glow] ${JSON.stringify({ none, bloom, halo })}`);
+  expect(none.core).toBeGreaterThan(200); // the tube is there and bright
+  expect(bloom.halo).toBeGreaterThan(none.halo * 4 + 2000);
+  expect(halo.halo).toBeGreaterThan(none.halo * 2 + 1000);
+});
+
+const NEON_TEXT = `
+import { NeonText } from "aurora/kit";
+export default function App() {
+  return <div style={{ padding: 32, background: "#0B0221", minHeight: 300 }}><NeonText as="h1" color="#FF2BD6">NIGHT DRIVE</NeonText><p id="body" style={{ color: "#F5E9FF" }}>Body copy stays crisp.</p></div>;
+}`;
+
+test("NeonText: a heading glows like a tube (white core plus coloured layers, lightened ink); body text has no glow", async ({ page, request }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await showPage(page, request, "neon5", NEON_TEXT);
+  const f = frame(page);
+  const h = f.locator("h1[data-kit-neon-text]");
+  await expect(h).toHaveText("NIGHT DRIVE");
+  const s = await h.evaluate((el) => ({ shadow: getComputedStyle(el).textShadow, color: getComputedStyle(el).color, upper: getComputedStyle(el).letterSpacing }));
+  const layers = s.shadow.split(/,(?![^(]*\))/);
+  expect(layers.length).toBeGreaterThanOrEqual(4);
+  expect(layers[0]).toMatch(/rgb\(255, 255, 255\)/);
+  expect(s.shadow).toMatch(/28px/);
+  expect(parseFloat(s.upper)).toBeGreaterThan(0); // open tracking for the uppercase tube face
+  expect(await f.locator("#body").evaluate((el) => getComputedStyle(el).textShadow)).toBe("none");
+});
+
+test.describe("at device pixel ratio 2", () => {
+  test("the Night Drive demo with Bloom caps its canvas at 1.5x and keeps frames under 20 ms at 1440 px", async ({ page, request }) => {
+    test.setTimeout(60_000);
+    // deviceScaleFactor does not reach the sandboxed design frame (it runs out of process), so the frame is told
+    // directly; r3f reads devicePixelRatio to size the canvas, so the GPU really draws at the capped 1.5x.
+    await page.addInitScript(() => Object.defineProperty(window, "devicePixelRatio", { get: () => 2 }));
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await showPage(page, request, "neon6", NEON, { palette: { page: "#0B0221", ink: "#F5E9FF", accent: "#FF2BD6" } });
+    const f = frame(page);
+    const c = f.locator("canvas");
+    await expect(c).toHaveAttribute("data-kit-bloom", "composer");
+    expect(await c.evaluate(() => devicePixelRatio)).toBe(2);
+    await expect.poll(() => c.evaluate((el: HTMLCanvasElement) => el.width / el.clientWidth)).toBeLessThanOrEqual(1.51);
+    expect(await c.evaluate((el: HTMLCanvasElement) => el.width / el.clientWidth)).toBeGreaterThanOrEqual(1.49);
+    await page.waitForTimeout(1000);
+    const gaps = await c.evaluate(async () => {
+      const out: number[] = [];
+      let last = 0;
+      const end = performance.now() + 3000;
+      await new Promise<void>((res) => { const f = (t: number) => { if (last) out.push(t - last); last = t; if (t < end) requestAnimationFrame(f); else res(); }; requestAnimationFrame(f); });
+      return out.sort((a, b) => a - b);
+    });
+    const perf = { median: +gaps[gaps.length >> 1].toFixed(1), p95: +gaps[Math.floor(gaps.length * 0.95)].toFixed(1), frames: gaps.length };
+    console.log(`[neon perf 1440 dpr1.5] ${JSON.stringify(perf)}`);
+    test.info().annotations.push({ type: "perf", description: JSON.stringify(perf) });
+    await frameGate(page, "neon perf 1440 dpr1.5", () => {
+      expect(perf.median).toBeLessThan(20);
+      expect(perf.p95).toBeLessThan(20);
+    });
+    // the performance monitor did not need to drop to the halo (at a capped 30 fps it rightly does)
+    if (!(await framesCapped(page)).capped) await expect(c).toHaveAttribute("data-kit-bloom", "composer");
+  });
+});
+
+test("the Night Drive demo page: a low-poly neon landing, night (desktop and phone) and daylight (desktop)", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  const shots = "test-results/elements";
+  mkdirSync(shots, { recursive: true });
+  const palettes = {
+    dark: { page: "#0B0221", ink: "#F5E9FF", accent: "#FF2BD6", series: ["#FF2BD6", "#00F0FF", "#FFD319"] },
+    light: { page: "#F3E8FF", ink: "#1A0B33", accent: "#D0109C", series: ["#D0109C", "#0093B0", "#7A2BD9"] },
+  };
+  for (const scheme of ["dark", "light"] as const) {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "no-preference" });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await showPage(page, request, `nd_${scheme}`, NEON, { palette: palettes[scheme] });
+    const f = frame(page);
+    await expect(f.locator("h1[data-kit-neon-text]")).toHaveText("NIGHT DRIVE");
+    await expect(f.locator("canvas")).toHaveAttribute("data-kit-bloom", "composer");
+    expect(await f.locator("html").evaluate((el) => el.classList.contains("dark"))).toBe(scheme === "dark");
+    await page.waitForTimeout(2200); // the grid draws in, the sun rises and the tubes strike
+    await page.screenshot({ path: `${shots}/${scheme === "dark" ? "neon" : "neon-light"}-desktop.png` });
+    await expect.poll(async () => (await status(request, `nd_${scheme}`)).unverified).toEqual([]);
+    expect((await status(request, `nd_${scheme}`)).problems).toEqual([]);
+    if (scheme === "light") continue;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(1200);
+    expect(await f.locator("html").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: `${shots}/neon-phone.png` });
   }
 });

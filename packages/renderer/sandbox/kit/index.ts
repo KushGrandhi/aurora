@@ -20,3 +20,6 @@ export { Display } from "./type.tsx";
 export { Segmented, Toggle, Counter, Card } from "./controls-fluid.tsx";
 export { Sheet } from "./sheet.tsx";
 export { Cutout, PaperStack, Pin, edgePath } from "./paper.tsx";
+export { Neon, Toon, LowPoly, Bloom } from "./neon.tsx";
+export { NeonGrid, SynthSun } from "./neon-world.tsx";
+export { NeonText } from "./neon-2d.tsx";
