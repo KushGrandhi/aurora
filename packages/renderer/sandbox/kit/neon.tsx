@@ -2,7 +2,8 @@ import { Component, useContext, useEffect, useLayoutEffect, useMemo, useRef, use
 import { useFrame, useThree } from "@react-three/fiber";
 import { PerformanceMonitor } from "@react-three/drei";
 // Bloom lives here and only here: designs use the kit part, never the library (it has no import-map entry).
-import { EffectComposer, Bloom as PostBloom } from "@react-three/postprocessing";
+import { EffectComposer, Bloom as PostBloom, ToneMapping } from "@react-three/postprocessing";
+import { ToneMappingMode } from "postprocessing";
 import { useReducedMotion } from "motion/react";
 import { AdditiveBlending, Color, DataTexture, Mesh, NearestFilter, NormalBlending, RGBAFormat, ShaderMaterial, type BufferGeometry, type Group, type Material, type MeshBasicMaterial } from "three";
 import { useToken } from "./tokens.ts";
@@ -157,13 +158,14 @@ class Catch extends Component<{ onError: () => void; children: ReactNode }, { fa
 /**
  * Scene-level glow for Neon: put one inside `<Scene>`. Only HDR colours (Neon, the near grid lines) bloom; the
  * facets stay crisp. It caps the canvas at 1.5× pixel ratio while mounted, and if frames drop below about 45 fps
- * (or the composer cannot start) it swaps itself for a cheaper halo glow (`halo` forces that). On the light stage
- * it glows at a third of the strength: a coloured halo, never a white haze.
+ * (or the composer cannot start) it swaps itself for a cheaper halo glow (`halo` forces that). The composer ends in
+ * ACES tone mapping, the renderer's own, so metal, glass and paint look the same with or without Bloom. On the light
+ * stage it always uses the halo: deep tubes with a coloured halo, never a white haze.
  */
 export function Bloom({ strength = 1.4, halo: forceHalo = false }: { strength?: number; halo?: boolean }) {
   const dark = useDark();
   const [dropped, setDropped] = useState(false);
-  const halo = forceHalo || dropped;
+  const halo = forceHalo || dropped || !dark;
   const gl = useThree((s) => s.gl);
   const setDpr = useThree((s) => s.setDpr);
   const cap = useContext(SceneDpr);
@@ -183,7 +185,8 @@ export function Bloom({ strength = 1.4, halo: forceHalo = false }: { strength?: 
       <PerformanceMonitor bounds={() => [45, 1000]} onDecline={() => setDropped(true)} />
       <Catch onError={() => setDropped(true)}>
         <EffectComposer multisampling={0}>
-          <PostBloom mipmapBlur luminanceThreshold={1} luminanceSmoothing={0.3} intensity={dark ? strength : strength * 0.3} radius={0.7} />
+          <PostBloom mipmapBlur luminanceThreshold={1} luminanceSmoothing={0.3} intensity={strength} radius={0.7} />
+          <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
         </EffectComposer>
       </Catch>
     </>

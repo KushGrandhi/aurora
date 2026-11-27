@@ -150,12 +150,16 @@ async function scrollTrace(page: Page, cdp: CDPSession): Promise<Run> {
   return { p95: +sorted[Math.floor(sorted.length * 0.95)].toFixed(1), over20: gaps.filter((g) => g > 20).length, raster: ms("RasterTask"), paint: ms("Paint"), gpu: ms("GPUTask"), dropped };
 }
 
+type Capped = { capped: boolean; why: string };
+
 /**
- * Whether the browser is capping frames (macOS low-power or battery throttling holds rAF at 30 fps or less): 1 s of
- * rAF gaps with a median of 30 ms or more and almost no spread, or a discharging battery. Frame-time gates are then
- * logged instead of asserted, so a throttled machine cannot fail them falsely; on a normal machine they stay gates.
+ * Whether the browser itself is capping frames (macOS low-power or battery throttling holds rAF at 30 fps or less),
+ * measured on a blank page before any scene is mounted, so a slow scene can never pass for a capped browser:
+ * 1 s of rAF gaps with a median of 30 ms or more and almost no spread. Never capped on CI.
  */
-async function framesCapped(page: Page): Promise<{ capped: boolean; why: string }> {
+async function blankCapped(page: Page): Promise<Capped> {
+  if (process.env.CI) return { capped: false, why: "CI: frame gates always apply" };
+  await page.goto("about:blank");
   return page.evaluate(async () => {
     const gaps: number[] = [];
     let last = 0;
@@ -164,20 +168,19 @@ async function framesCapped(page: Page): Promise<{ capped: boolean; why: string 
     gaps.sort((a, b) => a - b);
     const q = (k: number) => gaps[Math.min(gaps.length - 1, Math.floor(gaps.length * k))];
     const median = q(0.5), spread = q(0.9) - q(0.1);
-    type Battery = { charging: boolean };
-    const battery = await (navigator as Navigator & { getBattery?: () => Promise<Battery> }).getBattery?.().catch(() => undefined);
-    const discharging = battery ? !battery.charging : false;
-    const capped = (median >= 30 && spread < 3) || discharging;
-    return { capped, why: `rAF median ${median.toFixed(1)} ms, spread ${spread.toFixed(1)} ms, battery ${battery ? (battery.charging ? "charging" : "discharging") : "unknown"}` };
+    return { capped: median >= 30 && spread < 3, why: `blank-page rAF median ${median.toFixed(1)} ms, spread ${spread.toFixed(1)} ms` };
   });
 }
 
-/** Asserts a frame-time gate, or only logs it when the browser is capping frames. */
-async function frameGate(page: Page, label: string, gate: () => void) {
-  const { capped, why } = await framesCapped(page);
-  if (!capped) return gate();
-  console.log(`[${label}] frame-time gate skipped, the browser is capping frames (${why})`);
-  test.info().annotations.push({ type: "perf-skipped", description: `${label}: ${why}` });
+/**
+ * Asserts a frame-time gate. When the blank page showed the browser capping frames, the test is skipped instead
+ * (visibly, with the reason and an annotation), not passed. Call it last: a skip ends the test.
+ */
+function frameGate(cap: Capped, label: string, gate: () => void) {
+  if (!cap.capped) return gate();
+  console.log(`[${label}] frame-time gate skipped, the browser is capping frames (${cap.why})`);
+  test.info().annotations.push({ type: "perf-skipped", description: `${label}: ${cap.why}` });
+  test.skip(true, `${label}: the browser is capping frames (${cap.why}), so frame times say nothing about the page`);
 }
 
 const GRAIN_ONLY = EFFECTS.replace("<Boil amount={1.5}><Sketch /></Boil>", "<Sketch />");
@@ -191,6 +194,7 @@ test("the effects page scrolls at phone width with frames under 20 ms, and the t
   expect(PLAIN).not.toContain("<Boil");
   const shots = "test-results/elements";
   mkdirSync(shots, { recursive: true });
+  const cap = await blankCapped(page);
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await show(page, request, "el6", EFFECTS, [filler(1), filler(2)]);
@@ -222,12 +226,12 @@ test("the effects page scrolls at phone width with frames under 20 ms, and the t
   const perf = { withFx, grainOnly, boilOnly, plain };
   console.log(`[elements perf 390] ${JSON.stringify(perf)}`);
   test.info().annotations.push({ type: "perf", description: JSON.stringify(perf) });
-  await frameGate(page, "elements perf 390", () => {
+  // grain and boil add little raster and paint over the same page without them
+  expect(withFx.raster + withFx.paint).toBeLessThan(plain.raster + plain.paint + 150);
+  frameGate(cap, "elements perf 390", () => {
     expect(withFx.p95).toBeLessThan(20);
     expect(withFx.over20).toBeLessThanOrEqual(Math.max(3, plain.over20 + 3));
   });
-  // grain and boil add little raster and paint over the same page without them
-  expect(withFx.raster + withFx.paint).toBeLessThan(plain.raster + plain.paint + 150);
 });
 
 const TALL = EFFECTS.replace('padding: "32px 16px 48px"', 'padding: "32px 16px 48px", minHeight: 6000');
@@ -237,6 +241,7 @@ const TALL_PLAIN = PLAIN.replace('padding: "32px 16px 48px"', 'padding: "32px 16
 test("on a tall card the grain canvas covers what the reader sees, not the whole card, and scrolling stays under 20 ms", async ({ page, request }) => {
   test.setTimeout(90_000);
   expect(TALL).toContain("minHeight: 6000");
+  const cap = await blankCapped(page);
   await page.setViewportSize({ width: 390, height: 844 });
   const cdp = await page.context().newCDPSession(page);
   await show(page, request, "el11", TALL_PLAIN, [filler(1)]);
@@ -270,11 +275,11 @@ test("on a tall card the grain canvas covers what the reader sees, not the whole
     expect(px.w).toBe(px.cw); // still CSS-pixel resolution
     expect(px.h).toBe(px.ch);
   }
-  await frameGate(page, "elements perf 390 tall", () => {
+  expect(tall.raster + tall.paint).toBeLessThan(tallPlain.raster + tallPlain.paint + 150);
+  frameGate(cap, "elements perf 390 tall", () => {
     expect(tall.p95).toBeLessThan(20);
     expect(tall.over20).toBe(0);
   });
-  expect(tall.raster + tall.paint).toBeLessThan(tallPlain.raster + tallPlain.paint + 150);
 });
 
 // ---- Fluid elements: Display, Segmented, Toggle, Sheet, Counter, Card, mesh surface ----
@@ -957,7 +962,9 @@ test("the Paper demo page: a layered cut-paper explainer with a pinned puppet, l
     }
   }
   try {
+  const cap = await blankCapped(page);
   const cdp = await page.context().newCDPSession(page);
+  let paperPerf: Run | undefined;
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "no-preference" });
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -988,9 +995,10 @@ test("the Paper demo page: a layered cut-paper explainer with a pinned puppet, l
     if (scheme === "light") {
       const perf = await scrollTrace(page, cdp);
       console.log(`[paper perf 390] ${JSON.stringify(perf)}`);
-      await frameGate(page, "paper perf 390", () => expect(perf.p95).toBeLessThan(20));
+      paperPerf = perf;
     }
   }
+  frameGate(cap, "paper perf 390", () => expect(paperPerf!.p95).toBeLessThan(20));
   } finally {
     for (const d of copied) rmSync(d, { recursive: true, force: true });
   }
@@ -1105,11 +1113,109 @@ test("NeonText: a heading glows like a tube (white core plus coloured layers, li
   expect(await f.locator("#body").evaluate((el) => getComputedStyle(el).textShadow)).toBe("none");
 });
 
+// The average colour of a centred patch of the design frame, as CIE Lab.
+async function patchLab(page: Page, size = 80) {
+  await page.waitForTimeout(1200);
+  const png = (await page.locator('[data-item="d"] iframe').screenshot()).toString("base64");
+  return page.evaluate(async ({ b64, size }) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = img.width; c.height = img.height;
+    const g = c.getContext("2d")!;
+    g.drawImage(img, 0, 0);
+    const d = g.getImageData((img.width - size) >> 1, (img.height - size) >> 1, size, size).data;
+    let r = 0, gr = 0, b = 0;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; gr += d[i + 1]; b += d[i + 2]; }
+    const n = d.length / 4;
+    const lin = (v: number) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+    const [R, G, B] = [r / n, gr / n, b / n].map(lin);
+    const X = (0.4124 * R + 0.3576 * G + 0.1805 * B) / 0.95047, Y = 0.2126 * R + 0.7152 * G + 0.0722 * B, Z = (0.0193 * R + 0.1192 * G + 0.9505 * B) / 1.08883;
+    const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+    return [116 * f(Y) - 16, 500 * (f(X) - f(Y)), 200 * (f(Y) - f(Z))];
+  }, { b64: png, size });
+}
+
+const METAL_APP = (bloom: string) => `
+import { Scene, Metal, Paint, Neon, Bloom } from "aurora/kit";
+export default function App() {
+  return <div style={{ height: "100vh", background: "#0B0221" }}><Scene camera={[0, 0, 6]} autoRotate={false} shadows={false}>
+    <mesh rotation={[0.35, 0.6, 0]}><boxGeometry args={[2.2, 2.2, 2.2]} /><Paint color="--accent" /></mesh>
+    <mesh position={[2.6, 0, 0]}><sphereGeometry args={[0.6, 32, 16]} /><Metal tone="steel" /></mesh>
+    <mesh position={[0, -2, 0]}><torusGeometry args={[1, 0.03, 8, 64]} /><Neon color="#FF2BD6" /></mesh>${bloom}
+  </Scene></div>;
+}`;
+
+test("Bloom keeps the renderer's tone mapping: a painted part looks the same with and without it", async ({ page, request }) => {
+  test.setTimeout(60_000);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.setViewportSize({ width: 900, height: 700 });
+  const palette = { palette: { page: "#0B0221", ink: "#F5E9FF", accent: "#FFB000" } };
+  await showPage(page, request, "neon7", METAL_APP(""), palette);
+  await expect(frame(page).locator("canvas")).toHaveCount(1);
+  const plain = await patchLab(page);
+  await showPage(page, request, "neon8", METAL_APP("<Bloom />"), palette);
+  await expect(frame(page).locator("canvas")).toHaveAttribute("data-kit-bloom", "composer");
+  const bloomed = await patchLab(page);
+  const dE = Math.hypot(plain[0] - bloomed[0], plain[1] - bloomed[1], plain[2] - bloomed[2]);
+  console.log(`[neon tone] ${JSON.stringify({ plain, bloomed, dE })}`);
+  expect(plain[0]).toBeGreaterThan(30); // the patch really is the lit paint, not the void
+  expect(dE).toBeLessThan(6);
+});
+
+test("NeonText on the light stage is a deep tube: its ink reads at 4.5:1 or better on the pale sky", async ({ page, request }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await showPage(page, request, "neon9", `import { NeonText } from "aurora/kit";
+export default function App() { return <div style={{ padding: 32 }}><NeonText as="h1" color="#FF2BD6">Night drive</NeonText></div>; }`, { palette: { page: "#F3E8FF", ink: "#1A0B33", accent: "#D0109C" } });
+  const h = frame(page).locator("h1[data-kit-neon-text]");
+  await expect(h).toBeVisible();
+  const ratio = await h.evaluate((el) => {
+    // resolve any CSS colour (color-mix, oklab) to sRGB through a canvas
+    const rgb = (css: string) => { const c = document.createElement("canvas").getContext("2d")!; c.fillStyle = css; c.fillRect(0, 0, 1, 1); return Array.from(c.getImageData(0, 0, 1, 1).data.slice(0, 3)); };
+    const L = (v: number[]) => { const f = (x: number) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(v[0]) + 0.7152 * f(v[1]) + 0.0722 * f(v[2]); };
+    const fg = L(rgb(getComputedStyle(el).color)), bg = L(rgb(getComputedStyle(document.documentElement).getPropertyValue("--page").trim()));
+    return (Math.max(fg, bg) + 0.05) / (Math.min(fg, bg) + 0.05);
+  });
+  console.log(`[neon text light] contrast ${ratio.toFixed(2)}:1`);
+  expect(ratio).toBeGreaterThanOrEqual(4.5);
+});
+
+const TUBE_OVER = `
+import { CatmullRomCurve3, Vector3 } from "three";
+import { Stage, Scene, Panel, LowPoly, Neon, Toon } from "aurora/kit";
+const crest = new CatmullRomCurve3([[-7, 2.6], [-5.5, 4.8], [-4, 3], [-2.5, 4.6], [-1, 2.8], [0.5, 4.4]].map(([x, y]) => new Vector3(x, y, 0)), false, "catmullrom", 0);
+export default function App() {
+  return (
+    <Stage scene={<Scene camera={[0, 1.6, 9]} target={[0, 1, 0]} autoRotate={false} shadows={false}>
+      <LowPoly backdrop><mesh position={[4, 0.5, -6]}><icosahedronGeometry args={[1, 0]} /><Toon color="#3D1A6E" /></mesh><mesh><tubeGeometry args={[crest, 120, 0.05, 6, false]} /><Neon color="#00F0FF" /></mesh></LowPoly>
+    </Scene>}>
+      <Panel at="top-left"><p id="txt" style={{ width: 300 }}>A paragraph of readout text that a neon crest would cut straight through, and it wraps.</p></Panel>
+    </Stage>
+  );
+}`;
+
+test("a neon tube across a panel's text is reported even inside a LowPoly backdrop; scenery alone is not", async ({ page, request }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const warns = async (id: string) => (await status(request, id)).problems.filter((p: { message: string }) => p.message.includes("over the 3D model"));
+  await showPage(page, request, "neon10", TUBE_OVER);
+  await expect(frame(page).locator("#txt")).toBeVisible();
+  await expect.poll(async () => (await warns("neon10")).length, { timeout: 15000 }).toBe(1);
+  // the same backdrop without the tube: the faceted scenery alone never counts
+  await showPage(page, request, "neon11", TUBE_OVER.replace(/<mesh><tubeGeometry[^]*?<\/mesh>/, ""));
+  await expect(frame(page).locator("#txt")).toBeVisible();
+  await expect.poll(async () => (await status(request, "neon11")).unverified, { timeout: 15000 }).toEqual([]);
+  await page.waitForTimeout(1500);
+  expect(await warns("neon11")).toEqual([]);
+});
+
 test.describe("at device pixel ratio 2", () => {
   test("the Night Drive demo with Bloom caps its canvas at 1.5x and keeps frames under 20 ms at 1440 px", async ({ page, request }) => {
     test.setTimeout(60_000);
     // deviceScaleFactor does not reach the sandboxed design frame (it runs out of process), so the frame is told
     // directly; r3f reads devicePixelRatio to size the canvas, so the GPU really draws at the capped 1.5x.
+    const cap = await blankCapped(page);
     await page.addInitScript(() => Object.defineProperty(window, "devicePixelRatio", { get: () => 2 }));
     await page.emulateMedia({ colorScheme: "dark" });
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -1131,12 +1237,12 @@ test.describe("at device pixel ratio 2", () => {
     const perf = { median: +gaps[gaps.length >> 1].toFixed(1), p95: +gaps[Math.floor(gaps.length * 0.95)].toFixed(1), frames: gaps.length };
     console.log(`[neon perf 1440 dpr1.5] ${JSON.stringify(perf)}`);
     test.info().annotations.push({ type: "perf", description: JSON.stringify(perf) });
-    await frameGate(page, "neon perf 1440 dpr1.5", () => {
+    frameGate(cap, "neon perf 1440 dpr1.5", () => {
       expect(perf.median).toBeLessThan(20);
       expect(perf.p95).toBeLessThan(20);
     });
-    // the performance monitor did not need to drop to the halo (at a capped 30 fps it rightly does)
-    if (!(await framesCapped(page)).capped) await expect(c).toHaveAttribute("data-kit-bloom", "composer");
+    // the performance monitor did not need to drop to the halo (at a capped 30 fps it rightly does; skipped above)
+    await expect(c).toHaveAttribute("data-kit-bloom", "composer");
   });
 });
 
@@ -1154,7 +1260,8 @@ test("the Night Drive demo page: a low-poly neon landing, night (desktop and pho
     await showPage(page, request, `nd_${scheme}`, NEON, { palette: palettes[scheme] });
     const f = frame(page);
     await expect(f.locator("h1[data-kit-neon-text]")).toHaveText("NIGHT DRIVE");
-    await expect(f.locator("canvas")).toHaveAttribute("data-kit-bloom", "composer");
+    // night blooms through the composer; the light stage uses the halo (deep tubes, coloured halo, no white haze)
+    await expect(f.locator("canvas")).toHaveAttribute("data-kit-bloom", scheme === "dark" ? "composer" : "halo");
     expect(await f.locator("html").evaluate((el) => el.classList.contains("dark"))).toBe(scheme === "dark");
     await page.waitForTimeout(2200); // the grid draws in, the sun rises and the tubes strike
     await page.screenshot({ path: `${shots}/${scheme === "dark" ? "neon" : "neon-light"}-desktop.png` });

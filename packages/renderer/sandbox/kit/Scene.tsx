@@ -34,25 +34,35 @@ function stillOf(children: ReactNode, depth = 0): ComponentType | undefined {
   return undefined;
 }
 
-/** The scene's bounding box without its backdrop (sky, sun, grid floor: anything marked `userData.kitBackdrop`). */
+/**
+ * The scene's bounding box without its backdrop (sky, sun, grid floor, scenery: anything marked
+ * `userData.kitBackdrop`). Neon tubes count even inside a backdrop: a glowing crest across a headline is still in
+ * the way of the text.
+ */
 const part = new Box3();
-function modelBox(root: Object3D, box: Box3): Box3 {
-  box.makeEmpty();
+const isNeon = (o: Object3D) => !!((o as Mesh).material as { userData?: { kitNeon?: string } } | undefined)?.userData?.kitNeon;
+function eachModelBox(root: Object3D, cb: (worldBox: Box3) => void) {
   root.updateWorldMatrix(true, true);
-  const visit = (o: Object3D) => {
-    if (o.userData.kitBackdrop) return;
+  const visit = (o: Object3D, backdrop: boolean) => {
+    backdrop ||= !!o.userData.kitBackdrop;
     const g = (o as Mesh).geometry;
     const inst = o as Object3D & { isInstancedMesh?: boolean; boundingBox: Box3 | null; computeBoundingBox(): void };
-    if (inst.isInstancedMesh) {
-      inst.computeBoundingBox();
-      if (inst.boundingBox) box.union(part.copy(inst.boundingBox).applyMatrix4(o.matrixWorld));
+    if (backdrop && !isNeon(o)) {
+      // skip it, but look inside for tubes
+    } else if (inst.isInstancedMesh) {
+      if (!inst.boundingBox) inst.computeBoundingBox(); // once: instance layouts rarely move
+      if (inst.boundingBox) cb(part.copy(inst.boundingBox).applyMatrix4(o.matrixWorld));
     } else if (g?.isBufferGeometry) {
       if (!g.boundingBox) g.computeBoundingBox();
-      if (g.boundingBox) box.union(part.copy(g.boundingBox).applyMatrix4(o.matrixWorld));
+      if (g.boundingBox) cb(part.copy(g.boundingBox).applyMatrix4(o.matrixWorld));
     }
-    o.children.forEach(visit);
+    for (const c of o.children) visit(c, backdrop);
   };
-  visit(root);
+  visit(root, false);
+}
+function modelBox(root: Object3D, box: Box3): Box3 {
+  box.makeEmpty();
+  eachModelBox(root, (b) => box.union(b));
   return box;
 }
 
@@ -115,21 +125,21 @@ function Floor({ of }: { of: React.RefObject<Group> }) {
 function ModelRect({ of }: { of: React.RefObject<Group> }) {
   const { camera, gl, size } = useThree();
   const last = useRef(0);
-  const box = useRef(new Box3());
   const v = useRef(new Vector3());
   useFrame(({ clock }) => {
     if (!of.current || clock.elapsedTime - last.current < 0.5) return;
     last.current = clock.elapsedTime;
-    modelBox(of.current, box.current);
-    if (box.current.isEmpty()) return;
-    const { min, max } = box.current;
+    // each part is projected on its own and the screen rects joined: one world box around a near part and a far,
+    // wide one (a crest on the horizon) would reach far above both on screen
     let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
-    for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) {
-      const p = v.current.set(x, y, z).project(camera);
-      if (p.z > 1) continue; // behind the camera
-      const px = ((p.x + 1) / 2) * size.width, py = ((1 - p.y) / 2) * size.height;
-      l = Math.min(l, px); r = Math.max(r, px); t = Math.min(t, py); b = Math.max(b, py);
-    }
+    eachModelBox(of.current, ({ min, max }) => {
+      for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) {
+        const p = v.current.set(x, y, z).project(camera);
+        if (p.z > 1) continue; // behind the camera
+        const px = ((p.x + 1) / 2) * size.width, py = ((1 - p.y) / 2) * size.height;
+        l = Math.min(l, px); r = Math.max(r, px); t = Math.min(t, py); b = Math.max(b, py);
+      }
+    });
     if (!Number.isFinite(l)) return;
     const c = gl.domElement.getBoundingClientRect();
     gl.domElement.dataset.kitModel = [l + c.left, t + c.top, r + c.left, b + c.top].map(Math.round).join(",");

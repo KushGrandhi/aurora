@@ -25,7 +25,7 @@ function Mountains({ z, seed, tube }: { z: number; seed: number; tube: string })
     let s = seed;
     const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
     const X = 36, Z = 5, W = 76, D = 12, MID = 2;
-    const peaks = Array.from({ length: 7 }, () => { const c = (r() * 2 - 1) * 36; return { c, h: (2.5 + r() * 4) * (Math.abs(c) < 9 ? 0.5 : 1), w: 6 + r() * 8 }; });
+    const peaks = Array.from({ length: 7 }, () => { const c = (r() * 2 - 1) * 36; return { c, h: (2.5 + r() * 4) * (Math.abs(c) < 9 ? 0.5 : c < 0 ? 0.55 : 0.8), w: 6 + r() * 8 }; });
     const profile = Array.from({ length: X + 1 }, (_, i) => {
       const x = -W / 2 + (i / X) * W;
       return Math.max(0.3, ...peaks.map((p) => p.h * (1 - Math.abs(x - p.c) / p.w))) + r() * 0.4;

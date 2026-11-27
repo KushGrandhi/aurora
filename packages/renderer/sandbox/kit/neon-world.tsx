@@ -33,13 +33,15 @@ const lum = (c: Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 
 /**
  * A neon colour in HDR (linear, above 1), so Bloom at threshold 1 catches the neon and nothing else. `intensity` 0..2
- * scales it 2..6 times, and a colour too dark to reach the bloom threshold is pushed until it does. On the dark stage
- * the core is lightened toward white; on the light stage it stays deep and saturated.
+ * scales it 2..6 times, and a colour too dark to reach the bloom threshold is pushed until it does, with the core
+ * lightened toward white. On the light stage it is the colour as given, never above 1, so deep tubes stay deep.
  */
 export function hdr(color: string | Color, intensity = 1, dark = true): Color {
   const k = Math.max(0, Math.min(2, intensity));
   const c = new Color(color);
-  if (dark) c.lerp(new Color(1, 1, 1), 0.12);
+  // light stage: the colour as given (0.9..1.1×), so a deep tube stays deep instead of clipping to a vivid one
+  if (!dark) return c.multiplyScalar(Math.min(0.9 + 0.1 * k, 1 / Math.max(c.r, c.g, c.b, 1e-3)));
+  c.lerp(new Color(1, 1, 1), 0.12);
   const target = 0.9 + 0.35 * k;
   const scale = Math.min(40, Math.max(2 + 2 * k, target / Math.max(lum(c), 1e-3)));
   return c.multiplyScalar(scale);

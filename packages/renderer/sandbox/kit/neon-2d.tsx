@@ -8,7 +8,7 @@ const STYLE_ID = "kit-neon-text-style";
 const CSS = `
 .kit-neon-text { --kit-neon: #FF2BD6; color: color-mix(in srgb, var(--kit-neon) 42%, #fff); text-shadow: ${neonShadow("var(--kit-neon)")};
   font-family: var(--aurora-display); font-weight: 400; letter-spacing: 0.1em; text-transform: uppercase; }
-html:not(.dark) .kit-neon-text { color: var(--kit-neon);
+html:not(.dark) .kit-neon-text { color: color-mix(in oklab, var(--kit-neon) 66%, #1A0B33);
   text-shadow: 0 0 1px #fff, 0 0 6px color-mix(in srgb, var(--kit-neon) 55%, transparent), 0 0 18px color-mix(in srgb, var(--kit-neon) 35%, transparent); }
 `;
 
@@ -22,7 +22,8 @@ function ensureStyle() {
 
 /**
  * A heading that glows like a neon tube: a lightened core with a white inner glow and three coloured layers
- * (2/6/14/28 px), uppercase with open tracking. On the light stage it becomes a deep tube with a coloured halo.
+ * (2/6/14/28 px), uppercase with open tracking. On the light stage the ink is deepened toward violet (about a
+ * third of the way to #1A0B33, readable at 4.5:1 on the pale sky) with a coloured halo.
  * Use it for one headline; body text stays crisp. `color` is any CSS colour, a `var(--x)` included.
  */
 export function NeonText({ children, color = "#FF2BD6", as: Tag = "span", className = "", style }: { children: ReactNode; color?: string; as?: ElementType; className?: string; style?: CSSProperties }) {

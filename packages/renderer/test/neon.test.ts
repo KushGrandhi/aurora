@@ -30,10 +30,11 @@ test("a neon colour is HDR (above 1, so only neon blooms at threshold 1), scaled
   const lum = (k: { r: number; g: number; b: number }) => 0.2126 * k.r + 0.7152 * k.g + 0.0722 * k.b;
   expect(lum(c)).toBeGreaterThan(1);
   expect(lum(hdr("#8c1eff", 1, true))).toBeGreaterThan(1);
-  // on the light stage the tube stays a deep saturated colour (no white core) that still blooms
-  const day = hdr("#d0109c", 1, false);
+  // on the light stage the tube stays the deep colour it was given: no white core, nothing clipped above 1
+  const day = hdr("#d0109c", 1, false), given = hdr("#d0109c", 0, false).multiplyScalar(1 / 0.9);
   expect(day.g / day.r).toBeLessThan(0.1);
-  expect(lum(day)).toBeGreaterThan(1);
+  expect(Math.max(day.r, day.g, day.b)).toBeLessThanOrEqual(1);
+  expect(day.r).toBeCloseTo(given.r, 3);
 });
 
 test("the sun's gaps: 6 to 9 horizontal cuts from just above its middle down, widening toward the bottom from about 2% to 9% of the radius", () => {
