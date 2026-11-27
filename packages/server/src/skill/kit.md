@@ -2,7 +2,7 @@
 
 House-style building blocks for a `design`. **Assemble these instead of drawing from scratch:** they already have aurora's light, depth, motion and tokens, so what you build looks finished. Import from `"aurora/kit"`. For 3D you also use `@react-three/fiber` (`useFrame`) and plain three.js elements (`<mesh>`, `<cylinderGeometry>`, `<group>`).
 
-`examples/mechanism.md` uses almost all of them. Start there.
+`examples/mechanism.md` uses almost all of them. Start there. `examples/elements.md` shows every style part (Fluid, paper, neon, film, effects) live.
 
 ## Layout
 
@@ -58,7 +58,7 @@ Physical, interruptible motion for designs that are meant to be touched. None of
 
 ## Fluid elements (the default look)
 
-Apple-style pieces for tool, settings and product pages, built on the parts above. They respond on pointer-down, animate on springs from wherever they are, and bounce only when thrown. Calm by default: one accent for things you can press, material instead of boxes, and nothing moves unless someone touched it.
+Apple-style pieces for tool, settings and product pages, built on the parts above (each one live in `examples/elements-fluid.md`). They respond on pointer-down, animate on springs from wherever they are, and bounce only when thrown. Calm by default: one accent for things you can press, material instead of boxes, and nothing moves unless someone touched it.
 
 | Export | Use |
 |---|---|
@@ -73,7 +73,7 @@ Apple-style pieces for tool, settings and product pages, built on the parts abov
 
 ## Texture and stepped time (optional)
 
-Shared effects for a hand-made or projected-film look. Use them when the style calls for it, not as decoration on every page.
+Shared effects for a hand-made or projected-film look. Use them when the style calls for it, not as decoration on every page. Live in `examples/elements-effects.md`.
 
 | Export | Use |
 |---|---|
@@ -83,7 +83,7 @@ Shared effects for a hand-made or projected-film look. Use them when the style c
 
 ## Paper cut-out (optional)
 
-Flat hand-cut shapes layered at real depth, for stories, fables, how-nature-works explainers, crafts and education. Not for dense data or grave subjects. Use a craft palette of 4–6 flat colours on a kraft (`#EFE6D2`) or night-card (`#1E2433`) ground, with `Surface kind="paper"` behind it, and a chunky display face (Fraunces 800, Bagel Fat One, Baloo 2) with Nunito for reading.
+Flat hand-cut shapes layered at real depth, for stories, fables, how-nature-works explainers, crafts and education (live in `examples/elements-paper.md`). Not for dense data or grave subjects. Use a craft palette of 4–6 flat colours on a kraft (`#EFE6D2`) or night-card (`#1E2433`) ground, with `Surface kind="paper"` behind it, and a chunky display face (Fraunces 800, Bagel Fat One, Baloo 2) with Nunito for reading.
 
 | Export | Use |
 |---|---|
@@ -96,7 +96,7 @@ Body text sits on a plain paper piece (`#FBF7EE`), never straight on a busy laye
 
 ## Low-poly neon (optional)
 
-Synthwave at dusk: a violet void, faceted solids, glowing tubes and a grid racing to a banded sun. For music, games, retro computing, night and city subjects, launches and one strong 3D moment. Not for long reading, dense data or sober subjects. Use the `Scene` parts below with `autoRotate={false} shadows={false}` and a low camera (`camera={[0, 1.6, 9]} target={[0, 1, 0]}` puts the horizon at about 40% of the height). Night on the dark stage, daylight vaporwave on the light one: every part follows the theme.
+Synthwave at dusk: a violet void, faceted solids, glowing tubes and a grid racing to a banded sun (live in `examples/elements-neon.md`). For music, games, retro computing, night and city subjects, launches and one strong 3D moment. Not for long reading, dense data or sober subjects. Use the `Scene` parts below with `autoRotate={false} shadows={false}` and a low camera (`camera={[0, 1.6, 9]} target={[0, 1, 0]}` puts the horizon at about 40% of the height). Night on the dark stage, daylight vaporwave on the light one: every part follows the theme.
 
 | Export | Use |
 |---|---|
@@ -114,7 +114,7 @@ Without WebGL a scene holding these parts shows a still picture of the same hori
 
 ## Silent film (optional)
 
-A projected picture in a 4:3 gate: monochrome silver or toned, alive with gate weave, exposure flicker, dust and scratches, with words on framed intertitle cards. For history and biography, early technology, period stories (1890s–1930s), slapstick step-by-step explainers and chapter narratives. Not for live data, colour-dependent charts, long reading, or medical and safety content (the flicker would be wrong).
+A projected picture in a 4:3 gate: monochrome silver or toned, alive with gate weave, exposure flicker, dust and scratches, with words on framed intertitle cards (live in `examples/elements-film.md`). For history and biography, early technology, period stories (1890s–1930s), slapstick step-by-step explainers and chapter narratives. Not for live data, colour-dependent charts, long reading, or medical and safety content (the flicker would be wrong).
 
 | Export | Use |
 |---|---|

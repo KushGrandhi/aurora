@@ -135,6 +135,10 @@ const ratio = (a: number[], b: number[]) => { const x = lum(a), y = lum(b); retu
 function backdrop(el: Element, win: Window): number[] | undefined {
   const layers: number[][] = [];
   for (let n: Element | null = el; n; n = n.parentElement) {
+    // a kit Cutout's paper is an SVG fill behind its content: that colour is the ground its text sits on
+    const paper = n.hasAttribute("data-kit-cutout") ? n.querySelector(":scope > [data-kit-cutout-paper] > [data-kit-cutout-edge]") : null;
+    const fill = paper ? parseRgb(win.getComputedStyle(paper).fill) : undefined;
+    if (fill) { layers.push(fill); if (fill[3] >= 0.99) break; continue; }
     const cs = win.getComputedStyle(n);
     if (cs.backgroundImage && cs.backgroundImage !== "none") return undefined; // a gradient, image or surface: can't know
     const bgc = cs.backgroundColor;

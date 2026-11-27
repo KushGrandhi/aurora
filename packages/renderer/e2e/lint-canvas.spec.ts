@@ -19,6 +19,15 @@ test("low-contrast text is reported", async ({ page, request }) => {
   await expect.poll(() => warnings(request, "lc1"), { timeout: 15_000 }).toContain("hard to read");
 });
 
+test("text on a paper Cutout is measured against the paper, not the page behind it", async ({ page, request }) => {
+  const app = (ink: string) => `import { Cutout } from "aurora/kit";\nexport default function App() { return <div className="p-10" style={{ background: "#EFE6D2" }}><Cutout color="#2B3A67" edge="cut" seed={3}><p style={{ color: "${ink}", margin: 0 }}>Light words on a dark indigo piece of paper</p></Cutout></div>; }`;
+  await show(page, request, design("cp1", app("#FBF7EE")));
+  await expect.poll(() => warnings(request, "cp1"), { timeout: 15_000 }).not.toContain("unverified");
+  expect(await warnings(request, "cp1")).not.toContain("hard to read");
+  await show(page, request, design("cp2", app("#33415F")));
+  await expect.poll(() => warnings(request, "cp2"), { timeout: 15_000 }).toContain("hard to read");
+});
+
 test("text on a busy surface without a scrim is reported; with one it isn't", async ({ page, request }) => {
   const app = (scrim: string) => `import { Surface } from "aurora/kit";\nexport default function App() { return <Surface kind="contour" ${scrim} className="p-10 bg-page"><h2 className="text-2xl text-ink">A long headline sitting on the lines of a map</h2><p className="text-ink-2">And a sentence under it that should stay easy to read.</p></Surface>; }`;
   await show(page, request, design("sc1", app("")));

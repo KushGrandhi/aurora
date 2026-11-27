@@ -1,5 +1,5 @@
-import { expect, test } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { mkdirSync, readFileSync } from "node:fs";
 
 // The skill's reference stories draw on a real screen with no problems at all: they are what models copy.
 
@@ -21,3 +21,75 @@ for (const dir of ["data-story", "cinematic", "blueprint", "tool", "monitor", "i
     await expect.poll(real, { timeout: 20_000 }).toEqual([]);
   });
 }
+
+// The element gallery: every style part in aurora/kit live on one page. It draws with no problem on both stages, at
+// desktop and phone widths, and each chapter is saved for a look: test-results/gallery/chapter-{name}-{size}-{stage}.png
+// (its opening), then -2, -3… a screen at a time, and neon-bench-{part}-{stage}.png for each 3D neon part on its own.
+const GALLERY = JSON.parse(readFileSync(new URL("../../server/src/skill/examples/elements/view.json", import.meta.url), "utf8"));
+const CHAPTERS = ["fluid", "paper", "neon", "film", "effects"];
+const SIZES = { desktop: { width: 1440, height: 900 }, phone: { width: 390, height: 844 } } as const;
+const gallery = (page: Page) => page.frameLocator('[data-item="gallery"] iframe');
+const problems = async (request: APIRequestContext, id: string) => (await (await request.get(`/api/views/${id}/status`)).json()).problems as { message: string }[];
+
+async function showGallery(page: Page, request: APIRequestContext, id: string, scheme: "light" | "dark", vp: { width: number; height: number }) {
+  await page.emulateMedia({ colorScheme: scheme });
+  await page.setViewportSize(vp);
+  await page.goto(`/#${id}`);
+  await expect(page.locator(".conn.up")).toBeVisible();
+  const r = await request.post("/api/views", { data: { view: { ...GALLERY, id } } });
+  expect(r.status(), await r.text()).toBe(200);
+  await expect(gallery(page).locator("h1")).toHaveText("Five looks. Every part, live.");
+  expect(await gallery(page).locator("html").evaluate((el) => el.classList.contains("dark"))).toBe(scheme === "dark");
+  await expect.poll(() => problems(request, id), { timeout: 20_000 }).toEqual([]);
+}
+
+for (const scheme of ["light", "dark"] as const) {
+  for (const [size, vp] of Object.entries(SIZES)) {
+    test(`the element gallery draws every chapter with no errors and no warnings (${scheme}, ${size})`, async ({ page, request }) => {
+      test.setTimeout(240_000);
+      const id = `ex_elements_${scheme}_${size}`;
+      const shots = "test-results/gallery";
+      mkdirSync(shots, { recursive: true });
+      await showGallery(page, request, id, scheme, vp);
+      const f = gallery(page);
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: `${shots}/hero-${size}-${scheme}.png` });
+      for (const ch of CHAPTERS) {
+        // the chapter's opening, then the rest of it a screen at a time (-2, -3…)
+        const { top, height } = await f.locator(`#${ch}`).evaluate((el) => { el.scrollIntoView({ block: "start" }); return { top: scrollY, height: (el as HTMLElement).offsetHeight }; });
+        for (let k = 1, y = top; y < top + height - 120; k++, y += vp.height - 120) {
+          await f.locator("html").evaluate((_, to) => scrollTo(0, to), y);
+          await page.waitForTimeout(ch === "neon" ? 2000 : 700);
+          await page.screenshot({ path: `${shots}/chapter-${ch}-${size}-${scheme}${k > 1 ? `-${k}` : ""}.png` });
+        }
+      }
+      if (size === "desktop") {
+        // each 3D neon part on the bench by itself
+        for (const part of ["SynthSun", "NeonGrid", "Neon", "Bloom", "Toon", "LowPoly"]) {
+          await f.locator(`[data-specimen="${part}"] button`).click();
+          await page.waitForTimeout(1500);
+          await f.locator("[data-bench]").screenshot({ path: `${shots}/neon-bench-${part}-${scheme}.png` });
+        }
+      }
+      expect(await f.locator("html").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      // every chapter has been on screen (3D scenes and grain included): still nothing reported
+      expect(await problems(request, id)).toEqual([]);
+    });
+  }
+}
+
+test("the element gallery's stage switch flips the whole page and every chapter's switch agrees", async ({ page, request }) => {
+  test.setTimeout(60_000);
+  await showGallery(page, request, "ex_elements_switch", "light", SIZES.desktop);
+  const f = gallery(page);
+  const dark = () => f.locator("html").evaluate((el) => el.classList.contains("dark"));
+  await f.locator("nav [role=radio]", { hasText: "Dark" }).click();
+  expect(await dark()).toBe(true);
+  // every chapter's switch is the same switch
+  await expect(f.locator("#paper [role=radio][aria-checked=true]")).toHaveText("Dark");
+  await f.locator("#film [role=radio]", { hasText: "Light" }).click();
+  expect(await dark()).toBe(false);
+  await expect(f.locator("nav [role=radio][aria-checked=true]")).toHaveText("Light");
+  await page.waitForTimeout(800);
+  expect(await problems(request, "ex_elements_switch")).toEqual([]);
+});

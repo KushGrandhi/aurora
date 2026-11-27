@@ -171,6 +171,17 @@ function skillFiles(): Record<string, string> {
       "A dense monitor (`density: \"compact\"`) opened every morning: a stable title; a summary and a callout whose sentences are built in SQL (`CASE WHEN … END AS headline`), so they name the room over its limit, or say all is clear when none is; the numbers beside a table sorted worst first; one line per room measured against its own limit, the exception in the accent and the rest muted, so nothing is averaged away. Readable column names come from quoted SQL aliases. Copy how it surfaces the exception; give it the look your subject needs.",
       [],
     ),
+    "examples/elements.md": storyExample(
+      "elements",
+      "the element gallery (every style part, live, light and dark)",
+      "One `display: \"page\"` design that shows every style part in `aurora/kit`: a short hero and a chapter index, then one chapter per look (Fluid, paper, neon, film, shared effects). Each chapter opens on a small composed scene in its style, then shows each part live with a one-line purpose and its props as copyable code. Each chapter wears its own look by re-setting the tokens (`--page`, `--ink`, `--accent`…) on its section, for both stages, so everything inside follows; a stage switch flips the whole page (it sets the same `dark` class aurora does, and parts that read colours once are remounted). Below are `App.tsx` (the frame, the hero, the per-chapter tokens) and `Gallery.tsx` (stage switch, chapter header, specimen, copyable code). Each chapter is its own file: `examples/elements-fluid.md`, `examples/elements-paper.md`, `examples/elements-neon.md`, `examples/elements-film.md`, `examples/elements-effects.md`. Open the one for the look you are using: it is the best example of its parts used well.",
+      ["App.tsx", "Gallery.tsx"],
+    ),
+    "examples/elements-fluid.md": chapterExample("Fluid.tsx", "the element gallery, Fluid chapter", "An earbuds settings screen on a `mesh` Surface (Display, Card with Counters, Segmented with Materialize, Toggles, a pressable Card that opens a Sheet), then Display, Segmented, Toggle, Counter, Card, Pane, Draggable, Materialize, Press, Sheet and the mesh Surface one by one."),
+    "examples/elements-paper.md": chapterExample("Paper.tsx", "the element gallery, paper chapter", "\"From seed to tree\": a PaperStack with pointer parallax, word-by-word cut title, torn hills and a puppet whose limbs swing on Pins, on a kraft (light) or night-card (dark) ground set on the chapter. Then Cutout edges, depth and jitter, a small PaperStack, a Pin with a slider and a cut-paper bar chart drawn with edgePath."),
+    "examples/elements-neon.md": chapterExample("Neon.tsx", "the element gallery, neon chapter", "\"Night Drive\": a Stage whose Scene holds SynthSun, NeonGrid, faceted LowPoly mountains with a Neon crest, a Toon crystal ringed by tubes, and Bloom, with a NeonText headline and a glass panel. Then a bench: one 3D part at a time in a small Scene of its own, picked from a list that shows each part's props, and NeonText. Colours come from the chapter's CSS variables, read when the scene mounts."),
+    "examples/elements-film.md": chapterExample("Film.tsx", "the element gallery, film chapter", "A theatre programme: a deco TitleCard, an amber Film whose Iris cuts between two drawn scenes (smoke stepping at 18 fps with useStepped), a projectionist's button in Press and an ornate closing card; the page around the screens is a printed programme by day. Then Film with each tint, TitleCard with each frame and an Iris on its own."),
+    "examples/elements-effects.md": chapterExample("Effects.tsx", "the element gallery, shared effects chapter", "A sketchbook page: a title whose letters are re-placed by hand each frame (useStepped jitter) and a heron drawn in plain strokes inside Boil. Then useStepped at a chosen frame rate, Boil at three amounts, and a page Grain that is on only while the chapter is on screen."),
     "examples/explainer.md": example(
       "explainer",
       "interactive explainer (a car engine)",
@@ -198,6 +209,11 @@ function storyExample(dir: string, title: string, intro: string, files: string[]
     if (Array.isArray(rows) && rows.length > maxRows) (d as { inline: unknown[] }).inline = [...rows.slice(0, maxRows), `… ${rows.length - maxRows} more rows like these`];
   }
   return example(dir, title, intro, view as unknown as Record<string, unknown>, files, "view");
+}
+
+/** One chapter of the element gallery: what it shows, then its file in full (it runs inside `examples/elements.md`'s view). */
+function chapterExample(file: string, title: string, intro: string): string {
+  return `# Example: ${title}\n\n${intro} It is one file of the design in \`examples/elements.md\`, imported by its \`App.tsx\`; \`Gallery.tsx\` there holds \`Chapter\`, \`Specimen\`, \`Parts\`, \`Code\` and \`Near\`.\n\n### \`${file}\`\n\n\`\`\`tsx\n${src(`examples/elements/${file}`)}\n\`\`\`\n`;
 }
 
 /** SKILL.md alone, for callers that only want the entry file. */

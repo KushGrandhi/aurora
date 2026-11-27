@@ -35,7 +35,34 @@ test("SKILL.md puts recipes first: Start from a recipe before the loop; the free
 test("every file SKILL.md or a reference points to is in the skill, and every file is pointed to", () => {
   const mentioned = new Set([...all.matchAll(/`((?:references|examples)\/[\w-]+\.md)`/g)].map((m) => m[1]));
   for (const p of mentioned) expect(Object.keys(files)).toContain(p);
-  for (const p of Object.keys(files)) if (p !== "SKILL.md" && !(p.startsWith("recipes/") && p !== "recipes/index.md")) expect(skill).toContain(`\`${p}\``);
+  // SKILL.md names every file, or a file it names does (the element gallery's chapters: SKILL.md has no words to spare)
+  const named = (p: string) => skill.includes(`\`${p}\``) || Object.entries(files).some(([q, t]) => q !== p && skill.includes(`\`${q}\``) && t.includes(`\`${p}\``));
+  for (const p of Object.keys(files)) if (p !== "SKILL.md" && !(p.startsWith("recipes/") && p !== "recipes/index.md")) expect(named(p), p).toBe(true);
+  for (const ch of ["fluid", "paper", "neon", "film", "effects"]) expect(files["examples/elements.md"]).toContain(`\`examples/elements-${ch}.md\``);
+});
+
+test("the element gallery is a valid page view whose files are the files shown, every chapter in its own guide file", async () => {
+  const { ViewSchema } = await import("@aurora/spec");
+  const view = JSON.parse(readFileSync(new URL("../src/skill/examples/elements/view.json", import.meta.url), "utf8"));
+  const r = ViewSchema.safeParse(view);
+  expect(r.success, JSON.stringify(r.error?.issues)).toBe(true);
+  const c = view.sections[0].items[0].c;
+  expect(c.display).toBe("page");
+  const disk = readdirSync(new URL("../src/skill/examples/elements/", import.meta.url)).filter((f: string) => f.endsWith(".tsx"));
+  expect(Object.keys(c.files).sort()).toEqual(disk.sort());
+  for (const [f, text] of Object.entries(c.files)) {
+    expect(text, f).toBe(readFileSync(new URL(`../src/skill/examples/elements/${f}`, import.meta.url), "utf8"));
+    expect((text as string).split("\n").length, f).toBeLessThan(400);
+    expect(text as string, f).not.toMatch(/https?:\/\/|fetch\(/);
+  }
+  for (const f of ["App.tsx", "Gallery.tsx"]) expect(files["examples/elements.md"]).toContain(`### \`${f}\``);
+  for (const [md, f] of [["fluid", "Fluid.tsx"], ["paper", "Paper.tsx"], ["neon", "Neon.tsx"], ["film", "Film.tsx"], ["effects", "Effects.tsx"]]) expect(files[`examples/elements-${md}.md`]).toContain(`### \`${f}\``);
+  // every kit part the gallery shows is one kit/index.ts exports
+  const kit = readFileSync(new URL("../../renderer/sandbox/kit/index.ts", import.meta.url), "utf8");
+  for (const name of ["Display", "Segmented", "Toggle", "Counter", "Card", "Pane", "Press", "Draggable", "Materialize", "Sheet", "Cutout", "PaperStack", "Pin", "edgePath", "Neon", "Toon", "LowPoly", "NeonGrid", "Bloom", "SynthSun", "NeonText", "Film", "TitleCard", "Iris", "useStepped", "Boil", "Grain"]) {
+    expect(kit, name).toMatch(new RegExp(`\\b${name}\\b`));
+    expect(Object.values(c.files).join("\n"), name).toMatch(new RegExp(`\\b${name}\\b`));
+  }
 });
 
 test("components reference documents every component with a valid example", () => {

@@ -66,7 +66,7 @@ Before using a component for the first time, read its fields and example in `ref
 - `examples/cinematic.md`: a dark 3D scene behind the steps that moves with the scroll.
 - `examples/blueprint.md`: a drawing that builds itself, split screen.
 - `examples/mechanism.md`: a 3D machine whose steps freeze it on each moment, with a scrubber and a part to grab.
-- `examples/explainer.md`: a 2D process with play, step and speed controls. `examples/landing.md`: a whole website.
+- `examples/explainer.md`: a 2D process with play, step and speed controls. `examples/landing.md`: a whole website. `examples/elements.md`: every style part, live.
 
 ## The view
 
