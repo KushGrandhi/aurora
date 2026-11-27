@@ -1274,3 +1274,299 @@ test("the Night Drive demo page: a low-poly neon landing, night (desktop and pho
     await page.screenshot({ path: `${shots}/neon-phone.png` });
   }
 });
+
+// ---- Silent film --------------------------------------------------------------------------------------------------
+
+const FILM = readFileSync(new URL("./fixtures/elements/film.tsx", import.meta.url), "utf8");
+
+// A title card in a projected gate, with two solid swatches set in the card's own ink and on its ground: what a fully
+// covered glyph pixel and the card around it look like after the tint, the vignette and the flicker.
+const FILM_APP = (tint: string) => `
+import { Film, TitleCard } from "aurora/kit";
+export default function App() {
+  return <div style={{ padding: 16, background: "#0A0908" }}>
+    <Film tint="${tint}"><TitleCard frame="deco">
+      <p id="words">The train left at noon by the station clock. <span id="ink" style={{ display: "inline-block", width: 28, height: 28, background: "currentColor", verticalAlign: "middle" }} /> <span id="ground" style={{ display: "inline-block", width: 28, height: 28, verticalAlign: "middle" }} /></p>
+    </TitleCard></Film>
+  </div>;
+}`;
+
+// The weave wrapper's transform, sampled every animation frame for 2 s: how often it changes and how far it goes.
+const weave = (page: Page) => frame(page).locator("[data-kit-film-weave]").evaluate(async (el) => {
+  const seen: string[] = [];
+  let changes = 0, last = getComputedStyle(el).transform;
+  const end = performance.now() + 2000;
+  while (performance.now() < end) {
+    await new Promise((r) => requestAnimationFrame(r));
+    const t = getComputedStyle(el).transform;
+    if (t !== last) { changes++; last = t; seen.push(t); }
+  }
+  const offs = seen.map((t) => { const m = new DOMMatrix(t); return [m.e, m.f]; });
+  return { perSecond: changes / 2, last, maxX: Math.max(0, ...offs.map((o) => Math.abs(o[0]))), maxY: Math.max(0, ...offs.map((o) => Math.abs(o[1]))) };
+});
+
+test("Film: the whole gate weaves in held steps about 18 times a second through the one grain canvas, and holds still under reduced motion", async ({ page, request }) => {
+  await show(page, request, "fm1", FILM_APP("silver"));
+  const f = frame(page);
+  await expect(f.locator("#words")).toBeVisible();
+  // the 4:3 gate rides inside the weave, so the frame moves as one; dust and flicker share Grain's canvas
+  await expect(f.locator("[data-kit-film-weave] [data-kit-film-gate] #words")).toHaveCount(1);
+  await expect(f.locator("canvas")).toHaveCount(1);
+  await expect(f.locator("canvas[data-kit-grain]")).toHaveCount(1);
+  await expect(f.locator("feTurbulence")).toHaveCount(0);
+  const g = await f.locator("[data-kit-film-gate]").boundingBox();
+  expect(g!.width / g!.height).toBeCloseTo(4 / 3, 1);
+  const run = await weave(page);
+  expect(run.perSecond).toBeGreaterThanOrEqual(14);
+  expect(run.perSecond).toBeLessThanOrEqual(20);
+  expect(run.maxY).toBeGreaterThan(0.2);
+  expect(run.maxY).toBeLessThanOrEqual(5.5); // ±1.5 px, plus the rare 3–4 px jump
+  expect(run.maxX).toBeLessThanOrEqual(0.6); // mostly vertical
+  const sample = () => f.locator("canvas[data-kit-grain]").evaluate((el: HTMLCanvasElement) => el.toDataURL());
+  const a = await sample();
+  await expect.poll(sample).not.toBe(a);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await show(page, request, "fm2", FILM_APP("silver"));
+  await expect(f.locator("#words")).toBeVisible();
+  const still = await weave(page);
+  expect(still.perSecond).toBe(0);
+  expect(still.last).toBe("none");
+  await page.waitForTimeout(300);
+  const s1 = await sample();
+  await page.waitForTimeout(600);
+  expect(await sample()).toBe(s1); // one still frame: vignette and grain stay, no flicker or dust
+});
+
+// Mean sRGB of a rect (inset) in a PNG of the design frame.
+async function patchMeans(page: Page, png: Buffer, rects: { x: number; y: number; w: number; h: number }[]) {
+  return page.evaluate(async ({ b64, rects }) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = img.width; c.height = img.height;
+    const g = c.getContext("2d")!;
+    g.drawImage(img, 0, 0);
+    return rects.map((r) => {
+      const d = g.getImageData(Math.round(r.x), Math.round(r.y), Math.round(r.w), Math.round(r.h)).data;
+      const s = [0, 0, 0];
+      for (let i = 0; i < d.length; i += 4) { s[0] += d[i]; s[1] += d[i + 1]; s[2] += d[i + 2]; }
+      return s.map((v) => v / (d.length / 4));
+    });
+  }, { b64: png.toString("base64"), rects });
+}
+
+for (const tint of ["silver", "cyan"]) {
+  test(`Film (${tint}): the exposure flicker never takes title-card text below 4.5:1`, async ({ page, request }) => {
+    await show(page, request, `fm3${tint}`, FILM_APP(tint));
+    const f = frame(page);
+    await expect(f.locator("#ink")).toBeVisible();
+    await page.waitForTimeout(900); // past the fade-up from black
+    const canvas = f.locator("canvas[data-kit-grain]");
+    // 1. the picture without the projector overlay (tint included): the card's ink and ground, inset clear of the weave
+    const inset = (b: { x: number; y: number; width: number; height: number }) => ({ x: b.x + 8, y: b.y + 8, w: b.width - 16, h: b.height - 16 });
+    const rects = await f.locator("#words").evaluate(() => ["ink", "ground"].map((id) => { const r = document.getElementById(id)!.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }));
+    await canvas.evaluate((c: HTMLCanvasElement) => { c.style.visibility = "hidden"; });
+    await page.waitForTimeout(150);
+    const shot = await page.locator('[data-item="d"] iframe').screenshot();
+    const [ink, ground] = await patchMeans(page, shot, rects.map(inset));
+    await canvas.evaluate((c: HTMLCanvasElement) => { c.style.visibility = ""; });
+    // 2. every projector frame for 4 s, read straight from the canvas over the same patches and composited onto them
+    const run = await canvas.evaluate(async (c: HTMLCanvasElement, { rects, ink, ground }) => {
+      const g = c.getContext("2d")!;
+      const lum = (v: number[]) => { const f = (x: number) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(v[0]) + 0.7152 * f(v[1]) + 0.0722 * f(v[2]); };
+      const film = document.querySelector("[data-kit-film]") as HTMLElement;
+      const over = (r: { x: number; y: number; w: number; h: number }, under: number[]) => {
+        const s = c.width / c.clientWidth, top = new DOMMatrix(getComputedStyle(c).transform).f;
+        const d = g.getImageData(Math.round(r.x * s), Math.round((r.y - top) * s), Math.max(1, Math.round(r.w * s)), Math.max(1, Math.round(r.h * s))).data;
+        const out = [0, 0, 0];
+        for (let i = 0; i < d.length; i += 4) { const a = d[i + 3] / 255; for (let k = 0; k < 3; k++) out[k] += d[i + k] * a + under[k] * (1 - a); }
+        return out.map((v) => v / (d.length / 4));
+      };
+      let min = Infinity, worst = Infinity, frames = 0, lowest = 1, last = "";
+      const end = performance.now() + 4000;
+      while (performance.now() < end) {
+        await new Promise((r) => requestAnimationFrame(r));
+        const e = film.dataset.kitFilmExposure ?? "";
+        if (e === last) continue;
+        last = e; frames++;
+        lowest = Math.min(lowest, Number(e));
+        const ci = over(rects[0], ink), cg = over(rects[1], ground);
+        const cr = (x: number[], y: number[]) => { const a = lum(x), b = lum(y); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
+        min = Math.min(min, cr(ci, cg));
+        // the rare one-frame dip may not come round in 4 s: take this frame down to the floor (0.88) as well
+        const k = Number(e) <= 1 ? 0.88 / Number(e) : 0;
+        if (k) worst = Math.min(worst, cr(ci.map((v) => v * k), cg.map((v) => v * k)));
+      }
+      return { min, worst, frames, lowest };
+    }, { rects: rects.map(inset), ink, ground });
+    console.log(`[film contrast ${tint}] ${JSON.stringify({ ink: ink.map(Math.round), ground: ground.map(Math.round), ...run })}`);
+    expect(run.frames).toBeGreaterThanOrEqual(40); // stepped at 18 fps
+    expect(run.lowest).toBeLessThan(0.97); // the flicker really ran
+    expect(run.lowest).toBeGreaterThanOrEqual(0.88);
+    expect(run.min).toBeGreaterThanOrEqual(4.5);
+    expect(run.worst).toBeGreaterThanOrEqual(4.5);
+  });
+}
+
+const IRIS_APP = (instantly = "") => `
+import { useState } from "react";
+import { Iris } from "aurora/kit";
+export default function App() {
+  const [open, setOpen] = useState(true);
+  return <div style={{ padding: 16 }}>
+    <button id="b" onClick={() => setOpen(!open)}>toggle</button>${instantly}
+    <Iris open={open} at={["30%", "40%"]}><div id="scene" style={{ height: 300, background: "#bbb" }}><a id="link" href="#x">a link in the scene</a></div></Iris>
+  </div>;
+}`;
+
+// Click the toggle from inside the frame and record the iris clip on every animation frame for 1.6 s.
+const irisRun = (page: Page) => frame(page).locator("#b").evaluate(async (btn: HTMLButtonElement) => {
+  const clip = document.querySelector("[data-kit-iris-clip]") as HTMLElement;
+  const out: string[] = [];
+  btn.click();
+  const end = performance.now() + 1600;
+  while (performance.now() < end) {
+    await new Promise((r) => requestAnimationFrame(r));
+    const c = getComputedStyle(clip).clipPath;
+    if (out[out.length - 1] !== c) out.push(c);
+  }
+  return out;
+});
+const parseIris = (c: string) => { const m = c.match(/circle\(([\d.]+)px at (.+)\)/); return m ? { r: Number(m[1]), at: m[2] } : { r: NaN, at: c }; };
+
+test("Iris closes and opens along the same path, stepped, with the scene inert while shut; instant under reduced motion", async ({ page, request }) => {
+  await show(page, request, "fm4", IRIS_APP());
+  const f = frame(page);
+  await expect(f.locator("#link")).toBeVisible();
+  expect(await f.locator("[data-kit-iris-clip]").evaluate((el) => getComputedStyle(el).clipPath)).toBe("none"); // open: unclipped
+  const closing = (await irisRun(page)).map(parseIris).filter((p) => !Number.isNaN(p.r));
+  await expect(f.locator("[data-kit-iris-clip]")).toHaveAttribute("inert", "");
+  await expect(f.locator("[data-kit-iris-clip]")).toHaveAttribute("aria-hidden", "true");
+  const opening = (await irisRun(page)).map(parseIris).filter((p) => !Number.isNaN(p.r));
+  await expect(f.locator("[data-kit-iris-clip]")).not.toHaveAttribute("inert", "");
+  expect(await f.locator("[data-kit-iris-clip]").evaluate((el) => getComputedStyle(el).clipPath)).toBe("none");
+  await f.locator("#link").focus();
+  await expect(f.locator("#link")).toBeFocused();
+  const rc = closing.map((p) => p.r), ro = opening.map((p) => p.r);
+  console.log(`[iris] closing ${rc.length} steps, opening ${ro.length} steps`);
+  // stepped at 18 fps over about a second: a dozen or more held radii each way, none of them gliding
+  expect(rc.length).toBeGreaterThanOrEqual(10);
+  expect(ro.length).toBeGreaterThanOrEqual(10);
+  expect(rc.length).toBeLessThanOrEqual(24);
+  for (let i = 1; i < rc.length; i++) expect(rc[i]).toBeLessThanOrEqual(rc[i - 1]);
+  for (let i = 1; i < ro.length; i++) expect(ro[i]).toBeGreaterThanOrEqual(ro[i - 1]);
+  expect(Math.min(...rc)).toBe(0);
+  // the same centre both ways, and every radius on the way in is one on the way out
+  expect(new Set([...closing, ...opening].map((p) => p.at)).size).toBe(1);
+  expect(closing[0].at).toMatch(/30%.*40%/);
+  for (const r of ro) expect(Math.min(...rc.map((x) => Math.abs(x - r)))).toBeLessThanOrEqual(0.5);
+  for (const r of rc) expect(Math.min(...ro.map((x) => Math.abs(x - r)))).toBeLessThanOrEqual(0.5);
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await show(page, request, "fm5", IRIS_APP());
+  await expect(f.locator("#link")).toBeVisible();
+  const instant = (await irisRun(page)).map(parseIris).filter((p) => !Number.isNaN(p.r) && p.r > 0);
+  expect(instant).toEqual([]); // straight to shut: no circle in between
+  await expect(f.locator("[data-kit-iris-clip]")).toHaveAttribute("inert", "");
+});
+
+const LONG_CARD = `
+import { Film, TitleCard } from "aurora/kit";
+export default function App() {
+  return <div style={{ padding: 16, background: "#0A0908" }}>
+    <Film><TitleCard frame="ornate"><p id="txt">By eighteen eighty-three the railways had agreed on standard time, and every Stationmaster’s clock struck noon together.</p></TitleCard></Film>
+  </div>;
+}`;
+
+test("a long TitleCard wraps at 390 px inside its frame, and the gate grows rather than clipping it", async ({ page, request }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await show(page, request, "fm6", LONG_CARD);
+  const f = frame(page);
+  await expect(f.locator("#txt")).toBeVisible();
+  await expect(f.locator("[data-kit-tc-rule=inner]")).toHaveCount(1);
+  await page.waitForTimeout(300);
+  const m = await f.locator("#txt").evaluate((el) => {
+    const t = el.getBoundingClientRect();
+    const gate = document.querySelector("[data-kit-film-gate]")!.getBoundingClientRect();
+    const rule = document.querySelector("[data-kit-tc-rule=inner]") as SVGGraphicsElement;
+    const r = rule.getBoundingClientRect();
+    const lh = parseFloat(getComputedStyle(el).lineHeight);
+    return { lines: Math.round(t.height / lh), inside: Math.min(t.left - r.left, r.right - t.right, t.top - r.top, r.bottom - t.bottom), gateBottom: gate.bottom, ruleBottom: r.bottom, ratio: gate.width / gate.height, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, sw: el.scrollWidth - el.clientWidth };
+  });
+  expect(m.lines).toBeGreaterThanOrEqual(4);
+  expect(m.inside).toBeGreaterThanOrEqual(8); // clear of the inner hairline on every side
+  expect(m.ruleBottom).toBeLessThanOrEqual(m.gateBottom); // the frame is all inside the gate
+  expect(m.ratio).toBeLessThanOrEqual(4 / 3 + 0.01); // at least 4:3 tall, taller when the words need it
+  expect(m.overflow).toBeLessThanOrEqual(0);
+  expect(m.sw).toBeLessThanOrEqual(0);
+});
+
+test("the Silent Film demo page: a projected explainer with intertitles and an iris cut, desktop, phone, reduced motion and the programme-print stage", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const shots = "test-results/elements";
+  mkdirSync(shots, { recursive: true });
+  const cap = await blankCapped(page);
+  const palettes = {
+    dark: { page: "#0A0908", ink: "#ECE6D6", accent: "#D9A441" },
+    light: { page: "#EDE3CC", ink: "#1B1712", accent: "#6B5A3E" },
+  };
+  const fonts = { display: "Cinzel", body: "Old Standard TT" };
+  let perf: Run | undefined;
+  for (const scheme of ["dark", "light"] as const) {
+    await page.emulateMedia({ colorScheme: scheme, reducedMotion: "no-preference" });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await show(page, request, `film_${scheme}`, FILM, [], { palette: palettes[scheme], fonts });
+    const f = frame(page);
+    await expect(f.locator("h1")).toBeVisible();
+    await expect(f.locator("[data-kit-film]").first()).toBeVisible();
+    expect(await f.locator("[data-kit-title-card]").count()).toBeGreaterThanOrEqual(2);
+    await expect(f.locator("canvas")).toHaveCount(1);
+    await page.waitForTimeout(1500);
+    // the iris cut between the two scenes, driven by the projectionist's button
+    await f.locator("#next-scene").click();
+    await page.waitForTimeout(2600);
+    await expect(f.locator("[data-scene=after]")).toBeVisible();
+    if (scheme === "dark") {
+      // the iris itself, open on the railway, then caught halfway back to the two towns
+      await f.locator("[data-kit-iris]").evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: `${shots}/film-iris.png` });
+      await f.locator("#next-scene").click();
+      await page.waitForTimeout(450);
+      await page.screenshot({ path: `${shots}/film-iris-mid.png` });
+      await page.waitForTimeout(2600);
+      await f.locator("#next-scene").click();
+      await page.waitForTimeout(2600);
+      await expect(f.locator("[data-scene=after]")).toBeVisible();
+    }
+    await f.locator("html").evaluate(() => scrollTo(0, 0));
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${shots}/${scheme === "dark" ? "film-desktop" : "film-light"}.png` });
+    if (scheme === "light") continue;
+    await expect.poll(async () => (await status(request, `film_${scheme}`)).unverified).toEqual([]);
+    // offline, the period faces stand in as Newsreader (a font warning); nothing else is reported
+    expect((await status(request, `film_${scheme}`)).problems.filter((p: { message: string }) => !/^font /.test(p.message))).toEqual([]);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForTimeout(900);
+    await f.locator("html").evaluate(() => scrollTo(0, 0));
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.waitForTimeout(400);
+    expect(await f.locator("html").evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: `${shots}/film-phone.png` });
+    const cdp = await page.context().newCDPSession(page);
+    perf = await scrollTrace(page, cdp);
+    console.log(`[film perf 390] ${JSON.stringify(perf)}`);
+    test.info().annotations.push({ type: "perf", description: JSON.stringify(perf) });
+  }
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await show(page, request, "film_reduced", FILM, [], { palette: palettes.dark, fonts });
+  await expect(frame(page).locator("h1")).toBeVisible();
+  await page.waitForTimeout(1200);
+  expect(await frame(page).locator("[data-kit-film-weave]").first().evaluate((el) => getComputedStyle(el).transform)).toBe("none");
+  await page.screenshot({ path: `${shots}/film-reduced.png` });
+  frameGate(cap, "film perf 390", () => expect(perf!.p95).toBeLessThan(20));
+});

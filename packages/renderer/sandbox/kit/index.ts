@@ -23,3 +23,4 @@ export { Cutout, PaperStack, Pin, edgePath } from "./paper.tsx";
 export { Neon, Toon, LowPoly, Bloom } from "./neon.tsx";
 export { NeonGrid, SynthSun } from "./neon-world.tsx";
 export { NeonText } from "./neon-2d.tsx";
+export { Film, TitleCard, Iris } from "./film.tsx";

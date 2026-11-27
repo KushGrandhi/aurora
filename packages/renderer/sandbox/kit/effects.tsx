@@ -146,7 +146,7 @@ const MAX_OPACITY = 0.08;
 const MAX_PIXELS = 4_000_000; // a very tall frame gets a coarser backing store rather than an unbounded one
 
 /** One film-grain tile: fine gaussian noise plus a half-resolution clump layer, centred on mid-grey, tinted. */
-function grainTile(seed: number, tone: Tone): HTMLCanvasElement {
+export function grainTile(seed: number, tone: Tone): HTMLCanvasElement {
   const r = mulberry32(seed);
   const g = () => (r() + r() + r() + r() - 2) / 0.577; // ~N(0, 1)
   const c = document.createElement("canvas");
@@ -241,10 +241,13 @@ function placeGrain() {
   const H = Math.min(vh, v ? grain.tallest + 2 * OVERSCAN : Math.min(vh, 1200));
   const top = v ? Math.max(0, Math.min(vh - H, v.top - OVERSCAN)) : 0;
   if (c.style.height !== `${H}px`) { c.style.height = `${H}px`; sizeGrain(); }
-  if (top !== grain.top) { grain.top = top; c.style.transform = `translateY(${top}px)`; }
+  if (top !== grain.top) { grain.top = top; c.style.transform = `translateY(${top}px)`; if (grain.layers.size) drawGrain(); } // layers sit on the page: keep them there
 }
 
 const grainVisible = () => !grain.view || grain.view.bottom > grain.view.top;
+
+/** Redraws the grain canvas now, same frame (a layer whose content moved on the page, as on a scroll). */
+export const redrawGrain = () => drawGrain();
 
 function grainOpts(): GrainOpts | null {
   let o: GrainOpts | null = null;
