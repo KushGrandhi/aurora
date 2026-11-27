@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type JSX, type ReactNode } from "react";
 import { useReducedMotion } from "motion/react";
-import { grainTile, mulberry32, onStep, redrawGrain, useGrainLayer, useStepped, type GrainLayer } from "./effects.tsx";
+import { grainActive, grainTile, mulberry32, onStep, redrawGrain, useGrainLayer, useStepped, type GrainLayer } from "./effects.tsx";
 import { TitleCard, ensureFilmCss } from "./film-card.tsx";
 
 // Silent film: a projected 4:3 gate that weaves and flickers, with dust, hairs and scratches, a vignette and a tint;
@@ -76,7 +76,7 @@ function monoGrain(ctx: CanvasRenderingContext2D): CanvasPattern[] {
   return p;
 }
 
-type FilmDraw = { x: number; y: number; w: number; h: number; s: number; frame: number; seed: number; flicker: number; light: number[]; reduced: boolean; fade: number };
+type FilmDraw = { x: number; y: number; w: number; h: number; s: number; frame: number; seed: number; flicker: number; light: number[]; reduced: boolean; fade: number; pageGrain: boolean };
 
 /** Draws one gate's projector layer: grain, vignette, flicker, then dust, a hair and a scratch. Returns the exposure. */
 function drawGate(ctx: CanvasRenderingContext2D, o: FilmDraw): number {
@@ -84,14 +84,17 @@ function drawGate(ctx: CanvasRenderingContext2D, o: FilmDraw): number {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, [Math.min(w * 0.03, h * 0.04)]);
   ctx.clip();
-  // grain, inside the gate only (mono, 0.07: film grain, never TV snow)
-  const pats = monoGrain(ctx);
-  ctx.globalAlpha = 0.07;
-  ctx.setTransform(1, 0, 0, 1, x + ((f * 97) % 256), y + ((f * 61) % 256));
-  ctx.fillStyle = pats[(f + seed) % 4];
-  ctx.fillRect(-256 - x, -256 - y, ctx.canvas.width + 512, ctx.canvas.height + 512);
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.globalAlpha = 1;
+  // grain, inside the gate only (mono, 0.07: film grain, never TV snow); a page <Grain> already covers the gate, and
+  // both together (up to 0.15) would read as video static
+  if (!o.pageGrain) {
+    const pats = monoGrain(ctx);
+    ctx.globalAlpha = 0.07;
+    ctx.setTransform(1, 0, 0, 1, x + ((f * 97) % 256), y + ((f * 61) % 256));
+    ctx.fillStyle = pats[(f + seed) % 4];
+    ctx.fillRect(-256 - x, -256 - y, ctx.canvas.width + 512, ctx.canvas.height + 512);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+  }
   // vignette: the edges fall off about 30% darker, the corners to 60%
   ctx.save();
   ctx.translate(x + w / 2, y + h / 2);
@@ -183,8 +186,10 @@ export function Film({ children, fps = STEP_FPS, weave = 1, flicker = 1, tint = 
     if (gw <= 0 || y > size.height || y + gh < 0) return;
     if (!size.reduced && born.current < 0) born.current = f;
     const k = f - born.current, fade = size.reduced || k >= 8 ? 0 : 1 - k / 8;
-    const e = drawGate(ctx, { x, y, w: gw, h: gh, s, frame: f, seed, flicker: fl, light: GRADE[t][1], reduced: size.reduced, fade });
+    const pageGrain = grainActive();
+    const e = drawGate(ctx, { x, y, w: gw, h: gh, s, frame: f, seed, flicker: fl, light: GRADE[t][1], reduced: size.reduced, fade, pageGrain });
     root.current.dataset.kitFilmExposure = e.toFixed(3);
+    root.current.dataset.kitFilmGrain = pageGrain ? "page" : "own";
   };
   useGrainLayer(layer);
 
@@ -220,7 +225,7 @@ const at1 = (v: string, size: number) => (v.trim().endsWith("%") ? (parseFloat(v
 /**
  * Opens or closes its children through a soft-edged circle to and from black, centred `at` (default the middle), in
  * held 18 fps steps over a second. Closing and opening travel the same path; reversing midway turns back along it.
- * While shut the content is inert and hidden from assistive tech; once open it is unclipped. `onSettle(open)` runs
+ * From the moment it starts to close the content is inert and hidden from assistive tech; once open it is unclipped. `onSettle(open)` runs
  * when it arrives. Instant under reduced motion.
  */
 export function Iris({ open, children, at = ["50%", "50%"], onSettle }: { open: boolean; children: ReactNode; at?: [string, string]; onSettle?: (open: boolean) => void }): JSX.Element {
@@ -261,17 +266,17 @@ export function Iris({ open, children, at = ["50%", "50%"], onSettle }: { open: 
     return stop;
   }, [target, reduced]);
 
-  const shut = step === 0;
+  const shut = step === 0, closing = target === 0; // out of reach the moment it starts to close, not once it is shut
   useEffect(() => {
-    clip.current?.toggleAttribute("inert", shut);
+    clip.current?.toggleAttribute("inert", closing);
     if (step === target * IRIS_STEPS && settled.current !== step) { settled.current = step; cb.current?.(step > 0); }
-  }, [step, target, shut]);
+  }, [step, target, closing]);
 
   const r = +(far * ease(step / IRIS_STEPS)).toFixed(1), moving = step > 0 && step < IRIS_STEPS;
   const centre = `${at[0]} ${at[1]}`;
   return (
     <div data-kit-iris={shut ? "shut" : step === IRIS_STEPS ? "open" : "moving"} className="kit-iris">
-      <div ref={clip} data-kit-iris-clip="" aria-hidden={shut || undefined} className="kit-iris-clip" style={{ clipPath: step === IRIS_STEPS ? undefined : `circle(${shut ? 0 : r}px at ${centre})` }}>
+      <div ref={clip} data-kit-iris-clip="" aria-hidden={closing || undefined} className="kit-iris-clip" style={{ clipPath: step === IRIS_STEPS ? undefined : `circle(${shut ? 0 : r}px at ${centre})` }}>
         {children}
         {moving && <div aria-hidden="true" className="kit-iris-edge" style={{ background: `radial-gradient(circle at ${centre}, transparent ${(r * 0.96).toFixed(1)}px, #0A0908 ${r}px)` }} />}
       </div>

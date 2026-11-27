@@ -1472,6 +1472,66 @@ test("Iris closes and opens along the same path, stepped, with the scene inert w
   await expect(f.locator("[data-kit-iris-clip]")).toHaveAttribute("inert", "");
 });
 
+// Film + a page Grain: the gate must not stack two grains (0.07 + 0.08 reads as video static).
+const GRAINY = (grain: string, film = true) => `
+import { Film, Grain } from "aurora/kit";
+export default function App() {
+  const pic = <div data-pic="" style={{ aspectRatio: "4 / 3", background: "#808080" }} />;
+  return <div style={{ padding: 16, background: "#0A0908" }}>${grain}
+    ${film ? "<Film>{pic}</Film>" : '<div style={{ padding: 20 }}>{pic}</div>'}
+  </div>;
+}`;
+
+// Spread (std dev of luminance) of the canvas composited over mid-grey in a patch at the gate's centre, median of 7 frames.
+const gateGrain = (page: Page) => frame(page).locator("[data-pic]").evaluate(async (gate) => {
+  const c = document.querySelector("canvas[data-kit-grain]") as HTMLCanvasElement, g = c.getContext("2d")!;
+  const out: number[] = [];
+  for (let k = 0; k < 7; k++) {
+    await new Promise((r) => setTimeout(r, 70));
+    const b = gate.getBoundingClientRect(), s = c.width / c.clientWidth, top = new DOMMatrix(getComputedStyle(c).transform).f;
+    const d = g.getImageData(Math.round((b.left + b.width / 2 - 40) * s), Math.round((b.top + b.height / 2 - 40 - top) * s), 80, 80).data;
+    const L: number[] = [];
+    for (let i = 0; i < d.length; i += 4) { const a = d[i + 3] / 255; L.push((0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) * a + 128 * (1 - a)); }
+    const m = L.reduce((x, y) => x + y, 0) / L.length;
+    out.push(Math.sqrt(L.reduce((x, y) => x + (y - m) ** 2, 0) / L.length));
+  }
+  return out.sort((a, b) => a - b)[3];
+});
+
+test("Film leaves the grain to a page Grain: the gate never carries both", async ({ page, request }) => {
+  await show(page, request, "fm7", GRAINY(""));
+  const f = frame(page);
+  await expect(f.locator("[data-kit-film]")).toHaveAttribute("data-kit-film-grain", "own");
+  await page.waitForTimeout(900);
+  const alone = await gateGrain(page);
+  await show(page, request, "fm8", GRAINY('<Grain opacity={0.08} tone="mono" />'));
+  await expect(f.locator("[data-kit-film]")).toHaveAttribute("data-kit-film-grain", "page");
+  await expect(f.locator("canvas")).toHaveCount(1);
+  await page.waitForTimeout(900);
+  const both = await gateGrain(page);
+  // the same page Grain with no Film: what the gate should carry when both are there
+  await show(page, request, "fm8b", GRAINY('<Grain opacity={0.08} tone="mono" />', false));
+  await expect(f.locator("canvas[data-kit-grain]")).toHaveCount(1);
+  await page.waitForTimeout(900);
+  const pageOnly = await gateGrain(page);
+  console.log(`[film grain] Film alone ${alone.toFixed(2)}, page Grain alone ${pageOnly.toFixed(2)}, Film + page Grain ${both.toFixed(2)}`);
+  expect(alone).toBeGreaterThan(0.5); // Film alone really has grain
+  // only the page Grain's, not Film's on top of it (stacked would be about the root-sum-square of the two)
+  expect(both).toBeLessThanOrEqual(pageOnly * 1.1 + 0.2);
+});
+
+test("Iris: a closing scene is out of the tab order at once, not only when shut", async ({ page, request }) => {
+  await show(page, request, "fm9", IRIS_APP());
+  const f = frame(page);
+  await expect(f.locator("#link")).toBeVisible();
+  await f.locator("#b").focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(f.locator("[data-kit-iris]")).toHaveAttribute("data-kit-iris", "moving");
+  expect(await f.locator("#link").evaluate((el) => document.activeElement === el)).toBe(false);
+  await expect(f.locator("[data-kit-iris-clip]")).toHaveAttribute("aria-hidden", "true");
+});
+
 const LONG_CARD = `
 import { Film, TitleCard } from "aurora/kit";
 export default function App() {

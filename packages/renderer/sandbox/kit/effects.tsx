@@ -248,6 +248,8 @@ const grainVisible = () => !grain.view || grain.view.bottom > grain.view.top;
 
 /** Redraws the grain canvas now, same frame (a layer whose content moved on the page, as on a scroll). */
 export const redrawGrain = () => drawGrain();
+/** Whether a page `<Grain>` is drawing (mounted with opacity above 0): Film then leaves the grain to it. */
+export const grainActive = () => (grainOpts()?.opacity ?? 0) > 0;
 
 function grainOpts(): GrainOpts | null {
   let o: GrainOpts | null = null;
