@@ -28,6 +28,12 @@ test("text on a paper Cutout is measured against the paper, not the page behind 
   await expect.poll(() => warnings(request, "cp2"), { timeout: 15_000 }).toContain("hard to read");
 });
 
+test("a kit Counter on a plain ground is not reported (its real text is transparent under the rolling digits)", async ({ page, request }) => {
+  await show(page, request, design("ct1", `import { Counter } from "aurora/kit";\nexport default function App() { return <div className="p-10" style={{ background: "#ffffff", color: "#111111", fontSize: 40 }}><Counter value={1234} /></div>; }`));
+  await expect.poll(() => warnings(request, "ct1"), { timeout: 15_000 }).not.toContain("unverified");
+  expect(await warnings(request, "ct1")).not.toContain("hard to read");
+});
+
 test("text on a busy surface without a scrim is reported; with one it isn't", async ({ page, request }) => {
   const app = (scrim: string) => `import { Surface } from "aurora/kit";\nexport default function App() { return <Surface kind="contour" ${scrim} className="p-10 bg-page"><h2 className="text-2xl text-ink">A long headline sitting on the lines of a map</h2><p className="text-ink-2">And a sentence under it that should stay easy to read.</p></Surface>; }`;
   await show(page, request, design("sc1", app("")));

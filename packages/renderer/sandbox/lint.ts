@@ -164,6 +164,7 @@ function lowContrast(doc: Document): string | undefined {
     if (cs.visibility === "hidden" || Number(cs.opacity) < 0.5) continue;
     const fg = parseRgb(cs.color);
     if (!fg) continue;
+    if (fg[3] < 0.05) continue; // invisible on purpose (a kit Counter's real text sits under its rolling digits)
     if (!/^rgba?\(/.test(cs.color)) continue;
     const bg = backdrop(el, win);
     if (!bg) continue;

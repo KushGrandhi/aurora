@@ -18,7 +18,8 @@ const CSS = `
 .g-code .t { color: var(--accent); } .g-code .s { color: var(--ink-2); }
 .g-copy { position: absolute; top: 9px; right: 9px; font: 600 11px/1 var(--aurora-body); letter-spacing: .08em; text-transform: uppercase; padding: 7px 10px; border-radius: 999px; color: var(--ink); background: color-mix(in srgb, var(--ink) 9%, transparent); cursor: pointer; }
 .g-ticket { display: flex; flex-direction: column; justify-content: flex-start; text-align: left; border-radius: 26px; padding: 18px 18px 20px; background: color-mix(in srgb, var(--ink) 4%, var(--page)); transition: translate .3s var(--ease), background .3s; cursor: pointer; }
-.g-ticket:hover { translate: 0 -3px; background: color-mix(in srgb, var(--ink) 7%, var(--page)); }
+.g-ticket:hover { background: color-mix(in srgb, var(--ink) 7%, var(--page)); }
+@media (prefers-reduced-motion: no-preference) { .g-ticket:hover { translate: 0 -3px; } }
 .g-glyph { height: 92px; border-radius: 16px; display: grid; place-items: center; overflow: hidden; margin-bottom: 16px; }
 .ch-paper { --muted:#6F6458; --page:#EFE6D2; --surface:#FBF7EE; --raised:#FBF7EE; --ink:#2A2522; --ink-2:#5C5048; --accent:#B8402B; --hair:rgba(42,37,34,.12); }
 .dark .ch-paper { --muted:#A39C93; --page:#1E2433; --surface:#283048; --raised:#283048; --ink:#F4EBDC; --ink-2:#C4B9A6; --accent:#E8846A; --hair:rgba(244,235,220,.12); }

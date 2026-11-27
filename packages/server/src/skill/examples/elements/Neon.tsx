@@ -1,6 +1,7 @@
 // Chapter 03, Neon: "Night Drive" as the opening scene, then a bench that shows one 3D part at a time.
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
+import { useReducedMotion } from "motion/react";
 import { CatmullRomCurve3, PlaneGeometry, Vector3, type Group } from "three";
 import { Bloom, LowPoly, Neon as Tube, NeonGrid, NeonText, Panel, Scene, Segmented, Stage, SynthSun, Toon } from "aurora/kit";
 import { Chapter, Code, Near } from "./Gallery";
@@ -53,8 +54,9 @@ function Crystal({ at, scale = 1, jitter = 0.08, rings = true }: { at?: [number,
   const g = useRef<Group>(null);
   const narrow = useThree((s) => s.size.width < s.size.height);
   const [x, y, z] = at ?? (narrow ? [0, 1.25, -1] : [2.7, 1.2, 0]);
+  const still = useReducedMotion();
   useFrame(({ clock }, dt) => {
-    if (!g.current) return;
+    if (!g.current || still) return; // held still when the reader asks for less motion
     g.current.rotation.y += dt * 0.2;
     g.current.position.y = y + Math.sin(clock.elapsedTime * 0.3 * Math.PI * 2) * 0.1;
   });
@@ -132,7 +134,8 @@ function Rings() {
 
 function Spin({ children }: { children: ReactNode }) {
   const g = useRef<Group>(null);
-  useFrame((_, dt) => { if (g.current) g.current.rotation.y += dt * 0.35; });
+  const still = useReducedMotion();
+  useFrame((_, dt) => { if (g.current && !still) g.current.rotation.y += dt * 0.35; });
   return <group ref={g} position={[0, 1.3, 0]}>{children}</group>;
 }
 

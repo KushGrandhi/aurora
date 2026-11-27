@@ -14,7 +14,10 @@ export type ChapterId = (typeof CHAPTERS)[number]["id"];
 
 const read = (): Mode => (document.documentElement.classList.contains("dark") ? "dark" : "light");
 
-/** The stage the page is on. aurora sets it (the `dark` class on <html>); the switch sets the same class, so the two agree. */
+/**
+ * The stage the page is on. aurora sets it (the `dark` class on <html>); the switch sets the same class, so the two agree.
+ * The switch only changes that class for this visit: the screen's own theme toggle wins again on reload.
+ */
 export function useStage(): [Mode, (m: Mode) => void] {
   const [mode, setMode] = useState<Mode>(read);
   useEffect(() => {

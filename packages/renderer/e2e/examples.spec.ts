@@ -93,3 +93,26 @@ test("the element gallery's stage switch flips the whole page and every chapter'
   await page.waitForTimeout(800);
   expect(await problems(request, "ex_elements_switch")).toEqual([]);
 });
+
+test("under reduced motion the gallery's neon scenes hold still: two frames a second apart are the same", async ({ page, request }) => {
+  test.setTimeout(90_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await showGallery(page, request, "ex_elements_still", "dark", SIZES.desktop);
+  const f = gallery(page);
+  // the scenes mount only near the screen: bring the chapter up first
+  await f.locator("#neon").evaluate((el) => el.scrollIntoView({ block: "start" }));
+  for (const at of ["#neon [data-kit-stage]", "[data-bench]"]) {
+    await f.locator(at).evaluate((el) => el.scrollIntoView({ block: "center" }));
+    for (const part of at === "[data-bench]" ? ["Toon", "LowPoly"] : [""]) {
+      if (part) await f.locator(`[data-specimen="${part}"] button`).click();
+      const canvas = f.locator(`${at} canvas`).first();
+      await expect(canvas).toBeVisible();
+      await page.waitForTimeout(2500); // entrances settle
+      const a = await canvas.screenshot();
+      await page.waitForTimeout(1000);
+      const b = await canvas.screenshot();
+      expect(b.equals(a), `${at} ${part}`).toBe(true);
+    }
+  }
+  expect(await problems(request, "ex_elements_still")).toEqual([]);
+});

@@ -5,8 +5,8 @@ import { Cutout, PaperStack, Pin, Surface } from "aurora/kit";
 
 // The craft palette: kraft ground by day, night card after dark (the reference's values).
 const CSS = `
-:root { --pc-ground:#EFE6D2; --pc-paper:#FBF7EE; --pc-ink:#2A2522; --pc-tomato:#E8553D; --pc-mustard:#F2B33D; --pc-teal:#2E7D6B; --pc-indigo:#2B3A67; --pc-leaf:#7FA349; --pc-sky:#BCD8D2; --pc-skin:#EFB48A; --pc-sun:#F2B33D; --pc-bark:#8A5A3B; }
-.dark { --pc-ground:#1E2433; --pc-paper:#F4EBDC; --pc-ink:#2A2522; --pc-tomato:#D9573F; --pc-mustard:#E8A33D; --pc-teal:#6FA8A0; --pc-indigo:#3B4C86; --pc-leaf:#7E9F52; --pc-sky:#28304A; --pc-skin:#E0A378; --pc-sun:#F4EBDC; --pc-bark:#9A6A48; }
+:root { --pc-ground:#EFE6D2; --pc-paper:#FBF7EE; --pc-ink:#2A2522; --pc-tomato:#E8553D; --pc-mustard:#F2B33D; --pc-teal:#2E7D6B; --pc-indigo:#2B3A67; --pc-leaf:#7FA349; --pc-sky:#BCD8D2; --pc-skin:#EFB48A; --pc-sun:#F2B33D; --pc-bark:#8A5A3B; --pc-on-teal:#FBF7EE; }
+.dark { --pc-ground:#1E2433; --pc-paper:#F4EBDC; --pc-ink:#2A2522; --pc-tomato:#D9573F; --pc-mustard:#E8A33D; --pc-teal:#6FA8A0; --pc-indigo:#3B4C86; --pc-leaf:#7E9F52; --pc-sky:#28304A; --pc-skin:#E0A378; --pc-sun:#F4EBDC; --pc-bark:#9A6A48; --pc-on-teal:#2A2522; }
 .pc-star { display: none; } .dark .pc-star { display: block; }
 @media (max-width: 560px) { .pc-tree { scale: 0.62; transform-origin: 96% 64%; } }
 .pc-title { font-family: var(--aurora-display); font-weight: 800; font-variation-settings: "SOFT" 100, "WONK" 1; letter-spacing: 0.005em; line-height: 1; font-size: clamp(38px, 7vw, 84px); }
@@ -86,7 +86,7 @@ function Scene({ wave }: { wave: number }) {
           <Word color={v("tomato")} ink="#FBF7EE" seed={21} tilt={-2}>From</Word>
           <Word color={v("mustard")} ink="#2A2522" seed={22} tilt={1.5}>seed</Word>
           <Word color={v("paper")} ink="#2A2522" seed={23} tilt={-1}>to</Word>
-          <Word color={v("teal")} ink="#FBF7EE" seed={24} tilt={2}>tree</Word>
+          <Word color={v("teal")} ink={v("on-teal")} seed={24} tilt={2}>tree</Word>
         </h1>
         <Cutout color={v("paper")} edge="torn" seed={25} depth={2} style={{ marginTop: 18, maxWidth: 380, rotate: "-0.8deg" }}>
           <p className="pc-body" style={{ margin: 0, fontSize: 16, lineHeight: 1.45 }}>How one acorn becomes an oak, told in four seasons of cut paper.</p>
