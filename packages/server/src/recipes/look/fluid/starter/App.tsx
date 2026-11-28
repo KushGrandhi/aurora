@@ -1,20 +1,30 @@
 import { useState } from "react";
-import { Card, Display, Press, Sheet, Surface } from "aurora/kit";
+import { Card, Display, Pane, Press, Sheet, Surface } from "aurora/kit";
 import Body from "./Body";
 
-// Fluid: the calm default. A soft mesh field behind the top of the page, the form's layout over it, a material card at
-// the foot whose button raises a sheet for the details. One accent for what you can press; springs on every touch.
+// Fluid: the calm default. A soft mesh field behind the top of the page, a material status pill, the form's layout over
+// it, and a material card at the foot whose button raises a sheet. One accent for what you can press; springs on touch.
+const STATUS = "Live · updated today";
 const ABOUT = { title: "About this page", text: "What it shows, where the numbers come from and when they were last updated." };
 const FOOTER = { line: "Figures as of today. Sources and method are under About.", action: "About" };
+// palette.accent is the light stage's; the dark stage takes a lighter blue so text-page on the accent still reads
+const DARK_ACCENT = "#0a84ff";
 
 export default function App() {
   const [about, setAbout] = useState(false);
   return (
     <div className="relative min-h-screen bg-page font-body text-ink">
+      <style>{`.dark { --accent: ${DARK_ACCENT}; }`}</style>
       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[720px]">
         <Surface kind="mesh" />
       </div>
       <div className="relative">
+        <div className="mx-auto max-w-6xl px-5 pt-6 md:px-10">
+          <Pane level="thin" className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5">
+            <span aria-hidden className="h-2 w-2 rounded-full bg-good" />
+            <Display size="caption" className="text-ink">{STATUS}</Display>
+          </Pane>
+        </div>
         <main>
           <Body />
         </main>

@@ -138,11 +138,13 @@ export function formatPicks(need: string, picks: Record<Axis, Pick[]>, all: Reci
   } else {
     const find = `aurora_guide({"find": "${clip(clean.replace(/["\\]/g, ""), 60) || "<what you are making>"}"})`;
     lines.push(`No look matched this subject: choose one from the subject (references/design-language.md), or see every look with ${find}.`);
-    if (form && form.score > 0 && skeleton)
-      lines.push(`With a look that has a starter (${all.filter(hasStarter).map((r) => r.name).join(", ")}): ${startOf("<a look you choose>", form.recipe.name)} renders a working page in this form.`);
+    const choose = !!form && form.score > 0 && skeleton;
+    if (choose)
+      lines.push(`With a look that has a starter (${all.filter(hasStarter).map((r) => r.name).join(", ")}): ${startOf("<a look you choose>", form!.recipe.name)} renders a working page in this form. ${after}`);
     const fallback = all.find((r) => r.axis === "look" && r.name === DEFAULTS.look);
+    // the "Then change its words…" step is said once: on the choose line when there is one, else here
     if (fallback && skeleton && hasStarter(fallback))
-      lines.push(`If unsure, ${fallback.title} is the safe default: ${startOf(fallback.name, form!.recipe.name)} renders a working page in it. ${after}`);
+      lines.push(`If unsure, ${fallback.title} is the safe default: ${startOf(fallback.name, form!.recipe.name)} renders a working page in it.${choose ? "" : ` ${after}`}`);
     else if (fallback) lines.push(`If unsure, ${fallback.title} is the safe default: aurora_guide({"recipe": "${id(fallback)}"}) explains it.`);
   }
   lines.push("These are suggestions, not rules: if the task needs something they don't fit, build your own (the guide below explains how).");

@@ -4,9 +4,9 @@
   "title": "__TITLE__",
   "summary": "__SUMMARY__",
   "palette": {
-    "accent": "#0071e3",
+    "accent": "#0066cc",
     "series": [
-      "#0071e3",
+      "#0066cc",
       "#8e5cf7",
       "#2fbf8f"
     ]

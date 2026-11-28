@@ -14,10 +14,10 @@ A tool, a product or a page people touch: settings, a calculator, a what-if, a m
 
 ## How it works
 
-**Palette:** no page colour, so the stage follows the reader's light or dark choice. One accent marks what you can press, nothing else; the second and third series colours feed the mesh.
+**Palette:** no page colour, so the stage follows the reader's light or dark choice. One accent marks what you can press, nothing else; the second and third series colours feed the mesh. `palette.accent` is the light stage's; `DARK_ACCENT` in `App.tsx` is a lighter blue for the dark stage, so text on a filled accent (`text-page`) reads on both.
 
 ```json
-"palette": { "accent": "#0071e3", "series": ["#0071e3", "#8e5cf7", "#2fbf8f"] }
+"palette": { "accent": "#0066cc", "series": ["#0066cc", "#8e5cf7", "#2fbf8f"] }
 ```
 
 **Fonts:** `"fonts": { "display": "Inter Tight", "body": "Inter", "mono": "JetBrains Mono" }`. Alternatives: Geist with Geist Mono.
@@ -31,8 +31,8 @@ A tool, a product or a page people touch: settings, a calculator, a what-if, a m
 | Trait | Kit part | Props and values |
 |---|---|---|
 | Soft, slow colour field behind the top only | `Surface` | `kind="mesh"` in an absolute 720px layer at the top; drifts over 60s, still under reduced motion |
-| Translucent chrome, not boxes | `Pane` | `level="regular"` (blur 20px, saturate 180%), `rounded-2xl`, for a bar or a panel over the mesh; `thin` for chips, `thick` for big panels |
-| Size-specific tracking on every heading | `Display` | `size="hero"` (−0.03em, lh 1.05), `title`, `headline`, `body` (17px), `caption` (13px, +0.01em) |
+| Translucent chrome, not boxes | `Pane` | the status pill: `level="thin"` (blur 12px), `rounded-full`, over the mesh; `regular` (blur 20px, saturate 180%) for a bar or panel, `thick` for big panels |
+| Size-specific tracking on every heading and label | `Display` | `size="hero"` (−0.03em, lh 1.05), `title`, `headline`, `body` (17px), `caption` (13px, +0.01em) |
 | Instant press feedback | `Press` | scale 0.97 on pointer-down, snappy spring; wraps every button |
 | Material cards with a bright top edge | `Card` | the footer card, `px-5 py-4`; `onPress` makes a whole card a button (then nothing pressable inside it) |
 | Details in a sheet that leaves the way it came | `Sheet` | `detents={[0.5, 0.92]}`, flick to a detent, Esc or throw down to close |
@@ -42,22 +42,32 @@ A tool, a product or a page people touch: settings, a calculator, a what-if, a m
 
 ```tsx
 import { useState } from "react";
-import { Card, Display, Press, Sheet, Surface } from "aurora/kit";
+import { Card, Display, Pane, Press, Sheet, Surface } from "aurora/kit";
 import Body from "./Body";
 
-// Fluid: the calm default. A soft mesh field behind the top of the page, the form's layout over it, a material card at
-// the foot whose button raises a sheet for the details. One accent for what you can press; springs on every touch.
+// Fluid: the calm default. A soft mesh field behind the top of the page, a material status pill, the form's layout over
+// it, and a material card at the foot whose button raises a sheet. One accent for what you can press; springs on touch.
+const STATUS = "Live · updated today";
 const ABOUT = { title: "About this page", text: "What it shows, where the numbers come from and when they were last updated." };
 const FOOTER = { line: "Figures as of today. Sources and method are under About.", action: "About" };
+// palette.accent is the light stage's; the dark stage takes a lighter blue so text-page on the accent still reads
+const DARK_ACCENT = "#0a84ff";
 
 export default function App() {
   const [about, setAbout] = useState(false);
   return (
     <div className="relative min-h-screen bg-page font-body text-ink">
+      <style>{`.dark { --accent: ${DARK_ACCENT}; }`}</style>
       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[720px]">
         <Surface kind="mesh" />
       </div>
       <div className="relative">
+        <div className="mx-auto max-w-6xl px-5 pt-6 md:px-10">
+          <Pane level="thin" className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5">
+            <span aria-hidden className="h-2 w-2 rounded-full bg-good" />
+            <Display size="caption" className="text-ink">{STATUS}</Display>
+          </Pane>
+        </div>
         <main>
           <Body />
         </main>
@@ -96,7 +106,7 @@ Inside the form's layout, use `Display` for headings, `Segmented` and `Toggle` f
 
 ## Make it yours
 
-- **The accent** comes from the product: a health app's green, a finance tool's deep blue, a music app's red.
+- **The accent** comes from the product: a health app's green, a finance tool's deep blue, a music app's red. Set `palette.accent` for the light stage and `DARK_ACCENT` a step lighter for the dark one.
 - **The mesh colours** are the second and third series colours: keep them soft (saturation under about 60% on light).
 - **The footer card** says where the figures come from; its button opens whatever the reader needs on the side.
 - **The sheet** holds sources, settings or a detail view, never the main content.
@@ -108,10 +118,12 @@ Inside the form's layout, use `Display` for headings, `Segmented` and `Toggle` f
 
 ## Starter
 
-Design item `page`, files `App.tsx` (the mesh, the footer card and the sheet), `Body.tsx` (the form's layout) and `content.ts` (its words and numbers).
+Design item `page`, files `App.tsx` (the mesh, the status pill, the footer card and the sheet), `Body.tsx` (the form's layout) and `content.ts` (its words and numbers).
 
+- `App.tsx` anchor `const STATUS = "Live · updated today";`: the line in the material pill at the top; say what state the page is in.
 - `App.tsx` anchor `const ABOUT = { title: "About this page", text: "What it shows, where the numbers come from and when they were last updated." };`: what the sheet says.
 - `App.tsx` anchor `const FOOTER = { line: "Figures as of today. Sources and method are under About.", action: "About" };`: the line in the footer card and the label of its button.
+- `App.tsx` anchor `const DARK_ACCENT = "#0a84ff";`: the accent on the dark stage; keep it light enough that dark text on it reads.
 
 Each anchor is a whole line that occurs exactly once in `App.tsx`: use it as the `find` of an `editFile` edit and put your line in `replace`. `Body.tsx` and `content.ts` come from the form's skeleton; the form's `## Skeleton` section (in `start`'s result, and in the form's recipe) gives the shape to fill `content.ts` with.
 

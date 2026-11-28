@@ -191,6 +191,7 @@ describe("formatPicks (the compact top block for aurora_guide({need}))", () => {
       expect(DEFAULTS.look).toBe("fluid");
       expect(out).toContain('If unsure, Fluid is the safe default: start({"look": "fluid", "form": "explainer", "viewId": "<id>", "title": "<title>"})');
       expect(out.match(/start\(\{"look": "[a-z]/g)).toHaveLength(1);
+      expect(out).toContain("renders a working page in it. Then change its words");
       expect(out).not.toContain('aurora_guide({"recipe": "look/');
       expect(out).toContain("No look matched this subject");
       expect(out).toContain("references/design-language.md");
@@ -205,7 +206,8 @@ describe("formatPicks (the compact top block for aurora_guide({need}))", () => {
     expect(picks.form[0].recipe.name).toBe("monitor");
     expect(picks.look[0].score).toBe(0);
     const out = formatPicks(need, picks, real);
-    expect(out).toContain('start({"look": "<a look you choose>", "form": "monitor"');
+    expect(out).toMatch(/start\(\{"look": "<a look you choose>", "form": "monitor".*renders a working page in this form\. Then change its words/);
+    expect(out.match(/Then change its words/g)).toHaveLength(1);
     expect(out).toContain("(blueprint, editorial-paper, fluid, neon-lowpoly, paper-cutout, seismograph, silent-film)");
     expect(out).toContain('If unsure, Fluid is the safe default: start({"look": "fluid", "form": "monitor"');
     expect(out).not.toContain('aurora_guide({"recipe": "look/');

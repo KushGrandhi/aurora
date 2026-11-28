@@ -12,12 +12,13 @@ const NAMES = {
   motion: ["fluid", "scroll-scrub", "stepped", "draw-on", "continuous", "materialize"],
 } as const;
 // The element looks (Plan B): recipes that are exact compositions of kit parts, each with a starter.
-// OWN is each look's own elements; its starter must use at least three of them.
+// OWN is each look's own elements (look-specific parts only: shared ones like Surface, Press, Grain and useStepped
+// don't count); its starter must use at least three of them.
 const OWN: Record<string, string[]> = {
-  fluid: ["Display", "Segmented", "Toggle", "Sheet", "Counter", "Card", "Pane", "Press", "Draggable", "Materialize", "Surface"],
-  "paper-cutout": ["Cutout", "PaperStack", "Pin", "edgePath", "useStepped", "Grain"],
+  fluid: ["Display", "Segmented", "Toggle", "Sheet", "Counter", "Card", "Pane", "Draggable", "Materialize"],
+  "paper-cutout": ["Cutout", "PaperStack", "Pin", "edgePath"],
   "neon-lowpoly": ["Neon", "Toon", "LowPoly", "NeonGrid", "Bloom", "SynthSun", "NeonText"],
-  "silent-film": ["Film", "TitleCard", "Iris", "useStepped", "Grain"],
+  "silent-film": ["Film", "TitleCard", "Iris"],
 };
 const ELEMENT_LOOKS = Object.keys(OWN);
 const STARTERS = ["editorial-paper", "blueprint", "seismograph", ...ELEMENT_LOOKS];
