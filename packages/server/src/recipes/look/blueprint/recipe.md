@@ -4,7 +4,7 @@ when: a technical engineering drawing look, white lines on deep blueprint blue w
 tags: blueprint, technical drawing, engineering, schematic, drafting, architecture, structure, bridge, construction, system diagram, mono, precise, plans
 pairs: form/explainer, form/story, form/mechanism, motion/draw-on, motion/scroll-scrub
 avoid: motion/stepped
-kit: Surface, Reveal, useScroll, span
+kit: Surface, useScroll, span, EASE, Label, Glass, Metal, Stat
 ---
 # Blueprint
 
@@ -22,25 +22,76 @@ Something **built, assembled or engineered**: a bridge, a building, a circuit, a
 
 **Fonts:** mono for display and labels, a plain sans for reading: `"fonts": { "display": "IBM Plex Mono", "body": "IBM Plex Sans", "mono": "IBM Plex Mono" }`. Alternatives: Space Mono, JetBrains Mono.
 
-**Surface:** `Surface kind="blueprint" scrim="all"` (the drafting grid; the scrim keeps text over it legible), or a drawn 20px grid pattern in `var(--line)` inside the SVG.
+**Layout:**
+- A hairline sheet frame (`border border-line`) inset 12 to 20px from the edge, a sheet strip along the top, a title block in the bottom corner. The title block is the one place for uppercase tracked mono.
+- Parts are 1.5px strokes in `var(--ink)` with a faint fill (`color-mix(in oklab, var(--ink), transparent 92%)`); the important part in the accent.
+- Labels in mono 12px with leader lines and dimension marks (`|←— 1,280 m —→|`); readouts are mono numbers in a hairline box, no fill.
+- Buttons are outlined mono text; the active one is filled with the ink.
 
-**Materials:** line, not fill. Parts are 1.5px strokes in `var(--ink)` with a faint fill (`color-mix(in oklab, var(--ink), transparent 92%)`); the important part in the accent. In 3D, `Glass` shells and wireframe-like `Metal` read as a model on the drafting table.
+**Motion character:** drawn. Strokes reveal along their length in build order as the reader scrolls; flow is small accent dots running a path. 0.3 to 0.6 s on `EASE`, no bounce. Under reduced motion each part shows fully drawn at its step.
 
-**Components:**
-- A title block in a corner: sheet name, number, scale, drawn by, in uppercase mono with hairline cells. This is the one place uppercase tracking belongs.
-- Labels in mono 12px with leader lines and dimension marks (`|←— 1,280 m —→|`).
-- Readouts as mono numbers in boxes with a hairline border, no fill.
-- Buttons as outlined mono text; the active one filled with the ink.
+## Compose
 
-**Motion character:** drawn. Strokes reveal along their length (`pathLength`, `strokeDashoffset`) as the reader scrolls, part by part in build order; flow is small accent dots running a path. Precise timing: 0.3 to 0.6 s, `[0.22, 1, 0.36, 1]`, no bounce.
+| Trait | Kit part | Props and values |
+|---|---|---|
+| The drafting grid behind the whole sheet | `Surface` | `kind="blueprint" scrim="all"`, as a layer in the sheet's `relative` root; the scrim keeps text legible |
+| Strokes that draw in build order with the scroll | `useScroll`, `span` | `const s = useScroll()`; per part `k = span(s.position, from, to)` in one animation loop, written to `style.strokeDashoffset = 1 - k` on paths with `pathLength={1} strokeDasharray={1}` |
+| A part drawn on first view, outside a story | `EASE` | `<motion.path initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.6, ease: EASE }} />` |
+| Leader-line labels on a 3D model | `Label` | `at={[x, y, z]}`, `side="left"` or `"right"`; a dot, a leader and plain text, never on a moving part |
+| A model on the drafting table | `Glass`, `Metal` | `<Glass opacity={0.12} />` for shells, `<Metal tone="steel" />` for the structure, inside a `Scene` |
+| One readout in a hairline box | `Stat` | `label`, `value`, `note`, `size="md"`, inside `border border-line p-3 font-mono` |
+
+The shell below is the starter's `App.tsx`, byte for byte: the sheet, grid, frame and title block, with the form's layout on the sheet.
+
+```tsx
+import { Surface } from "aurora/kit";
+import Body from "./Body";
+
+// Blueprint: a drafting sheet on deep blue, its grid behind everything, a hairline frame, the form's layout
+// on the sheet, and a title block in the bottom corner like an engineering drawing.
+const SHEET = { name: "General arrangement", number: "A-101", scale: "Not to scale", drawn: "Drafting office" };
+const NOTE = "All dimensions in metres unless noted. Read with the schedule of parts.";
+
+export default function App() {
+  const cell = "border-l border-line px-3 py-2 first:border-l-0";
+  return (
+    <div className="relative min-h-screen bg-page font-body text-ink">
+      <Surface kind="blueprint" scrim="all" />
+      <div className="relative p-3 md:p-5">
+        <div className="min-h-[calc(100vh-2.5rem)] border border-line">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2 font-mono text-xs uppercase tracking-[0.2em] text-ink-2">
+            <span>Sheet {SHEET.number}</span>
+            <span className="text-accent">{SHEET.name}</span>
+          </div>
+          <main>
+            <Body />
+          </main>
+          <footer className="flex flex-col gap-4 border-t border-line p-4 md:flex-row md:items-end md:justify-between">
+            <p className="max-w-md font-mono text-xs leading-relaxed text-muted">{NOTE}</p>
+            <dl className="grid grid-cols-2 border border-line font-mono text-xs uppercase tracking-[0.12em] sm:grid-cols-4">
+              <div className={cell}><dt className="text-muted">Title</dt><dd className="mt-1 text-ink">{SHEET.name}</dd></div>
+              <div className={cell}><dt className="text-muted">Sheet</dt><dd className="mt-1 text-ink">{SHEET.number}</dd></div>
+              <div className={cell}><dt className="text-muted">Scale</dt><dd className="mt-1 text-ink">{SHEET.scale}</dd></div>
+              <div className={cell}><dt className="text-muted">Drawn</dt><dd className="mt-1 text-ink">{SHEET.drawn}</dd></div>
+            </dl>
+          </footer>
+        </div>
+      </div>
+    </div>
+  );
+}
+```
+
+Inside the form's layout, draw the structure as SVG from numbers in a `geometry.ts`, and keep each part's `[from, to]` scroll range in a `BUILD` table there.
 
 ## Never
 
 - Gradients, glow or soft shadows: a blueprint is flat line work.
-- Rounded, bubbly components.
+- Rounded, bubbly components or filled cards.
 - Labels on top of moving parts; dimension and leader lines keep them clear.
 - More than one accent colour.
 - Fills that hide the structure.
+- Every part drawing at once: it reads as a loading screen, not a build.
 
 ## Make it yours
 

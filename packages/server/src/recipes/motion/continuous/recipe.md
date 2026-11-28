@@ -4,7 +4,7 @@ when: continuous running motion for a living mechanism or simulation, an engine 
 tags: continuous, running, loop, simulation, physics, mechanism, engine, flow, orbit, particles, live animation, clock, play pause, game, toy, ecosystem
 pairs: form/mechanism, form/explainer, look/cinematic-dark, look/seismograph
 avoid: form/reference
-kit: useClock, ControlBar, Scrubber, Grab, PhaseDial, Stage, Scene
+kit: useClock, ControlBar, Scrubber, Grab, PhaseDial, Panel, Stage, Scene, useFluid
 ---
 # Continuous
 
@@ -16,15 +16,65 @@ A thing that **runs**: an engine, a heart beating, planets orbiting, water flowi
 
 **One number:** drive everything from one value that advances with time, and compute every position from it with pure functions in `model.ts` (piston height from crank angle, planet position from days). Nothing keeps its own separate timer.
 
-**The clock:** `const clock = useClock({ speed: 120, period: 720 })` advances `speed` units a second and wraps at `period`. In 3D, move meshes in `useFrame` from `clock.ref.current` (smooth); use `clock.t` (20 updates a second) for text and colours. Outside 3D, one `requestAnimationFrame` loop reads the clock and writes attributes directly.
+**Smooth and stepped reads:** in 3D, move meshes in `useFrame` from `clock.ref.current` (exact every frame); use `clock.t` (about 20 updates a second) for text and colours. Outside 3D, one `requestAnimationFrame` loop reads the clock and writes attributes directly.
 
 **Safe stepping:** `const dt = Math.max(0, Math.min(0.05, (now - last) / 1000))`; wrap with `((x % n) + n) % n`; clamp computed indexes.
 
-**Controls:** `ControlBar` (play/pause, step, Slow/Normal/Fast) in a `Panel at="bottom" glass`; a `Scrubber` above it with the moments that matter marked; a `Grab` on the part a hand would turn (`<Grab clock={clock} rate={1.5} momentum>`), so turning it turns time, and a throw keeps it turning briefly. `PhaseDial` shows where the cycle is.
-
 **Simulations:** step the model on a fixed timestep (accumulate `dt`, step in 1/60 s chunks) so results don't depend on frame rate; seed any randomness from a fixed table.
 
-**Reduced motion:** start paused, with the reader pressing play; or run at a slow speed with no flashing.
+## Compose
+
+| Trait | Kit part | Props and values |
+|---|---|---|
+| One clock for everything | `useClock` | `useClock({ speed: 120, period: 720, playing: !reduced })`: `speed` units a second, wraps at `period`; `clock.ref.current` exact, `clock.t` for text |
+| Play, pause, step and speed | `ControlBar` | `clock`, `onStep={() => clock.step(30)}`, `stepLabel="Next stroke"`, `speeds={[{ label: "Slow", value: 40 }, …]}` |
+| The moments that matter, on a timeline | `Scrubber` | `clock`, `marks={[{ at: 0, label: "Intake" }, …]}`, `label="Crank angle"`; dragging pauses, arrows step |
+| Where the cycle is | `PhaseDial` | `phases={[{ name: "Intake", color: "--s1" }, …]}`, `value={clock.t / 720}`, `size={80}` |
+| Turn time by hand in 3D | `Grab` | `<Grab clock={clock} rate={1.5} momentum>` around the crank mesh; a throw coasts briefly |
+| Controls on a 3D stage | `Panel`, `Stage`, `Scene` | `<Panel at="bottom" glass>` holding the bar and scrubber over `<Stage scene={<Scene>…</Scene>}>` |
+| Start paused under reduced motion | `useFluid` | `const { reduced } = useFluid()`; pass `playing: !reduced`, and the reader presses play |
+
+Under reduced motion the clock starts paused and nothing flashes; the reader presses play, or steps.
+
+```tsx
+import { useEffect, useRef } from "react";
+import { ControlBar, PhaseDial, Scrubber, useClock, useFluid } from "aurora/kit";
+
+// One crank angle drives the whole drawing: the clock advances it, one animation loop turns it into positions and
+// writes them straight to the SVG (no React state per frame), and the controls play, step, scrub and speed it up.
+const PERIOD = 720; // degrees in a four-stroke cycle
+const PHASES = [{ name: "Intake", color: "--s1" }, { name: "Compression", color: "--s2" }, { name: "Power", color: "--accent" }, { name: "Exhaust", color: "--s3" }];
+const MARKS = PHASES.map((p, i) => ({ at: (i * PERIOD) / 4, label: p.name }));
+const pistonY = (deg: number) => 60 + 40 * Math.cos((deg * Math.PI) / 180); // pure: the model, from the one number
+
+export default function Engine() {
+  const { reduced } = useFluid();
+  const clock = useClock({ speed: 120, period: PERIOD, playing: !reduced });
+  const piston = useRef<SVGRectElement>(null);
+  useEffect(() => {
+    let raf = 0;
+    const loop = () => {
+      piston.current?.setAttribute("y", String(pistonY(clock.ref.current)));
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [clock.ref]);
+  return (
+    <div className="grid gap-4">
+      <div className="flex items-center gap-6">
+        <svg viewBox="0 0 120 160" className="h-48 w-auto" role="img" aria-label="A piston moving in its cylinder">
+          <rect x="30" y="10" width="60" height="140" fill="none" stroke="var(--ink-2)" strokeWidth="2" />
+          <rect ref={piston} x="34" y="60" width="52" height="30" fill="var(--accent)" />
+        </svg>
+        <PhaseDial phases={PHASES} value={clock.t / PERIOD} />
+      </div>
+      <Scrubber clock={clock} marks={MARKS} label="Crank angle" />
+      <ControlBar clock={clock} onStep={() => clock.step(PERIOD / 4)} stepLabel="Next stroke" />
+    </div>
+  );
+}
+```
 
 ## Never
 

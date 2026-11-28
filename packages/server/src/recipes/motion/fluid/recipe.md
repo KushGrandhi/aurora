@@ -3,7 +3,7 @@ title: Fluid
 when: physical, Apple-like fluid motion on springs, interruptible, responsive to touch, things the reader can throw, drag, press, open and close
 tags: fluid, springs, physical, natural, apple, ios, smooth, interruptible, gesture, drag, throw, swipe, press, touch, sheet, momentum, polished
 pairs: look/sage-inspector, look/picture-book, look/swiss-poster, form/what-if, form/inspector, form/landing
-kit: SPRINGS, project, rubberband, relativeVelocity, nearest, Draggable, Press, Materialize, Pane, useFluid, Reveal, Stagger, Grab
+kit: SPRINGS, project, rubberband, relativeVelocity, nearest, Draggable, Press, Materialize, Pane, useFluid, Reveal, Stagger, Grab, Sheet
 ---
 # Fluid
 
@@ -13,30 +13,79 @@ Anything the reader **touches**: a calculator, an inspector, a sheet that opens,
 
 ## How it works
 
-Eight rules, after Apple's fluid interface talk, each with the kit part that already does it.
+Eight rules, after Apple's fluid interface talk. The Compose table below names the kit part that already does each one.
 
-1. **Respond on press.** Feedback starts the instant the finger or pointer goes down, not on release. Wrap buttons and tappable cards in `<Press>` (scale 0.97 on a snappy spring).
-
-2. **Every animation can be interrupted.** A new gesture or state starts from the live on-screen value, never from the end of the last animation. `motion` springs do this when you animate the same value again; never chain fixed-duration tweens.
-
+1. **Respond on press.** Feedback starts the instant the pointer goes down, not on release.
+2. **Every animation can be interrupted.** A new gesture starts from the live on-screen value, never from the end of the last animation. `motion` springs do this when you animate the same value again; never chain fixed-duration tweens.
 3. **Springs set by bounce and duration**, not stiffness guessing or fixed curves:
-   - default spring `{ type: "spring", bounce: 0, duration: 0.4 }` for most changes;
-   - momentum spring `{ type: "spring", bounce: 0.2, duration: 0.4 }` only for things the reader threw;
-   - `snappy` (bounce 0, 0.25 s) for presses and small toggles, `gentle` (bounce 0, 0.6 s) for large surfaces.
+   - default `{ type: "spring", bounce: 0, duration: 0.4 }` for most changes;
+   - momentum `{ type: "spring", bounce: 0.2, duration: 0.4 }` only for things the reader threw;
+   - snappy (bounce 0, 0.25 s) for presses and small toggles, gentle (bounce 0, 0.6 s) for large surfaces.
 
-   They are `SPRINGS.default`, `SPRINGS.momentum`, `SPRINGS.snappy`, `SPRINGS.gentle`. In your own `motion` elements use `const { spring } = useFluid()` and `transition={spring("snappy")}`; under reduced motion it becomes instant. Bounce means "this was thrown"; a thing nobody threw doesn't bounce.
+   Bounce means "this was thrown"; a thing nobody threw doesn't bounce.
+4. **Velocity handoff, projection and rubber band.**
+   - When a drag ends, the release velocity carries into the settle spring: `relativeVelocity(v, current, target)` is `v / (target - current)`.
+   - The landing point is projected from the momentum: `project(v)` is `(v / 1000) * d / (1 - d)` with `d = 0.998` (v in px/s); `nearest(snaps, current + project(v))` picks the snap.
+   - Past an edge, travel is damped: `rubberband(o, dim)` is `(o * dim * c) / (dim + c * |o|)` with `c = 0.55`.
+5. **Enter and exit along the same path.** What came in from below leaves downward; what grew in shrinks out.
+6. **Materials show hierarchy.** Frosted layers sit above content in levels: thin for small floating controls, regular for panels, thick for sheets over busy content. One or two levels on a page, not glass everywhere.
+7. **Display type is tracked tight.** Headlines at display size take `tracking-[-0.02em]`; body text keeps normal tracking; small labels may open up slightly.
+8. **Reduced motion and reduced transparency are respected.** Under `prefers-reduced-motion: reduce` everything settles at once (opacity only, no travel); under `prefers-reduced-transparency`, frosted layers turn solid.
 
-4. **Velocity handoff, projection and rubber band.** When a drag ends, the release velocity carries into the settle spring (`relativeVelocity(v, current, target)` is `v / (target - current)`). The landing point is projected from the momentum: `project(v)` is `(v / 1000) * d / (1 - d)` with `d = 0.998` (v in px/s), then `nearest(snaps, current + project(v))` picks the snap. Past an edge, travel is damped: `rubberband(o, dim)` is `(o * dim * c) / (dim + c * |o|)` with `c = 0.55`. `<Draggable snaps={[0, 200, 400]} bounds={[0, 400]} onSettle={…}>` does all of it, and catches mid-flight when pressed again. `<Grab momentum>` lets a thrown crank keep turning time briefly.
+## Compose
 
-5. **Enter and exit along the same path.** What came in from below leaves downward; what grew in shrinks out. `<Materialize show={open}>` fades, grows slightly and clears an 8px blur in, and reverses the same path out.
+| Trait | Kit part | Props and values |
+|---|---|---|
+| 1. Respond on press | `Press` | wraps any button or tappable card; `scale={0.97}` (default) on `SPRINGS.snappy` |
+| 3. The four springs, instant under reduced motion | `useFluid`, `SPRINGS` | `const { spring, reduced } = useFluid()`; `transition={spring("snappy")}`; `SPRINGS.default`, `.momentum`, `.snappy`, `.gentle` |
+| 4. Throw, project, snap, rubber-band, catch mid-flight | `Draggable` | `axis="x"`, `snaps={[0, 200, 400]}`, `bounds={[0, 400]}`, `onSettle={(x) => …}` |
+| 4. The same maths for your own gestures | `project`, `nearest`, `rubberband`, `relativeVelocity` | `nearest(snaps, x + project(v))`; `rubberband(over, width)`; `relativeVelocity(v, x, target)` |
+| 4. A thrown crank keeps turning time | `Grab` | `<Grab clock={clock} momentum>` in a 3D scene |
+| 5. In and out along one path | `Materialize` | `show={open}`: fade, grow from 0.96 and an 8px blur clearing, reversed on the way out |
+| 5. A sheet that leaves the way it came | `Sheet` | `open`, `onClose`, `detents={[0.5, 0.92]}`; flick to a detent, throw down to close |
+| 6. Frosted layers in levels | `Pane` | `level="thin"`, `"regular"` or `"thick"`; solid under reduced transparency |
+| Entrances on a spring | `Reveal`, `Stagger` | `<Reveal spring>` once per section; `<Stagger spring="gentle">` once, for the opening |
 
-6. **Materials show hierarchy.** Frosted layers sit above content in levels: `<Pane level="thin">` for small floating controls, `regular` for panels, `thick` for sheets over busy content. One or two levels on a page, not glass everywhere. Content stays on the page.
+Under reduced motion `Draggable`, `Press`, `Materialize`, `Sheet` and `<Reveal spring>` settle at once, and `useFluid().spring()` returns `{ duration: 0 }` for your own `motion` elements.
 
-7. **Display type is tracked tight.** Headlines at display size take `tracking-[-0.02em]`; body text keeps normal tracking; small labels may open up slightly. Size-specific tracking is what makes large type look set, not typed.
+```tsx
+import { useState } from "react";
+import { motion } from "motion/react";
+import { Draggable, Materialize, Pane, Press, Stagger, useFluid } from "aurora/kit";
 
-8. **Reduced motion and reduced transparency are respected.** Under `prefers-reduced-motion: reduce`, `Draggable`, `Press`, `Materialize` and `<Reveal spring>` settle at once (opacity only, no travel). Under `prefers-reduced-transparency`, `Pane` turns solid. Your own animation checks `useFluid().reduced`.
+// Fluid in one card: an opening that staggers in on a spring, a chip you throw between three stops (it projects
+// its momentum, snaps, rubber-bands at the ends and can be caught mid-flight), a press that gives at once, and a
+// detail that materializes and leaves along the same path. Everything settles at once under reduced motion.
+const STOPS = [0, 120, 240];
+const LABELS = ["Low", "Medium", "High"];
 
-**Entrances:** `<Reveal spring>` or `<Stagger spring="gentle">` enter on a spring instead of the usual tween; use a stagger once, for the opening.
+export default function Control() {
+  const [level, setLevel] = useState(0);
+  const [open, setOpen] = useState(false);
+  const { spring } = useFluid();
+  return (
+    <Pane level="regular" className="grid max-w-sm gap-4 rounded-3xl p-5">
+      <Stagger spring="gentle">
+        <h2 className="font-display text-2xl font-semibold tracking-[-0.02em]">Intensity</h2>
+        <div className="relative h-12 w-[288px] rounded-full bg-surface">
+          <Draggable axis="x" snaps={STOPS} bounds={[0, 240]} onSettle={(x) => setLevel(STOPS.indexOf(x))}>
+            <div className="h-12 w-12 rounded-full bg-accent shadow-card" aria-hidden />
+          </Draggable>
+        </div>
+      </Stagger>
+      <motion.p key={level} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={spring("snappy")} className="text-ink-2">
+        {LABELS[level]}
+      </motion.p>
+      <Press>
+        <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="kit-focus rounded-full bg-accent px-4 py-2 font-semibold text-page">Details</button>
+      </Press>
+      <Materialize show={open}><p className="text-sm text-ink-2">Throw the dot: it lands on the stop its speed carries it to.</p></Materialize>
+    </Pane>
+  );
+}
+```
+
+A `Draggable` has no keyboard path of its own: give the same choice as buttons or a `Segmented` beside it.
 
 ## Never
 
@@ -57,6 +106,6 @@ Eight rules, after Apple's fluid interface talk, each with the kit part that alr
 
 ## Example
 
-`examples/inspector.md` (a calm tool whose panels and picks respond at once), `examples/mechanism.md` (a crank you grab and turn).
+`examples/inspector.md` (a calm tool whose panels and picks respond at once), `examples/mechanism.md` (a crank you grab and turn), `examples/elements.md` chapter 01 (Fluid parts: sheet, segmented control, toggles, a thrown chip).
 
 Adapted from emilkowalski/skills (apple-design), MIT licence, and Apple's WWDC 2018 talk "Designing Fluid Interfaces".

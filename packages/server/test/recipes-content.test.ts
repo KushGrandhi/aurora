@@ -62,9 +62,9 @@ describe("built-in recipes", () => {
     for (const r of all) {
       expect(r.body.trimStart().startsWith(`# ${r.title}\n`), `${r.axis}/${r.name} title`).toBe(true);
       const h2 = [...r.body.matchAll(/^## (.+)$/gm)].map((m) => m[1].trim());
-      const want = r.axis === "look" && ELEMENT_LOOKS.includes(r.name) ? [HEADINGS[0], HEADINGS[1], "Compose", ...HEADINGS.slice(2), "Starter"]
-        : r.axis === "look" && STARTERS.includes(r.name) ? [...HEADINGS, "Starter"]
-        : r.axis === "form" && SKELETONS.includes(r.name) ? [...HEADINGS, "Skeleton"] : HEADINGS;
+      // every look and motion is a composition: Compose comes after How it works
+      const want = r.axis === "form" ? (SKELETONS.includes(r.name) ? [...HEADINGS, "Skeleton"] : HEADINGS)
+        : [HEADINGS[0], HEADINGS[1], "Compose", ...HEADINGS.slice(2), ...(r.axis === "look" && STARTERS.includes(r.name) ? ["Starter"] : [])];
       expect(h2, `${r.axis}/${r.name} headings`).toEqual(want);
     }
   });
@@ -199,54 +199,86 @@ const sectionOf = (body: string, h: string) => (body.split(new RegExp(`^## ${h}\
 const kitImports = (code: string) => [...code.matchAll(/import\s*\{([^}]*)\}\s*from\s*"aurora\/kit"/g)]
   .flatMap((m) => m[1].split(",").map((x) => x.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0].trim()).filter(Boolean));
 
-describe("element looks: recipes composed of kit parts", () => {
+// The modules a Compose shell may import from: the design canvas's bundled libraries and the page's own files.
+const SHELL_IMPORTS = ["react", "aurora/kit", "./Body", "./model", "./geometry", "three", "@react-three/fiber", "@react-three/drei", "motion/react", "gsap"];
+const COMPOSED = all.filter((r) => r.axis === "look" || r.axis === "motion");
+const composeCode = (r: Recipe) => /```tsx\n([\s\S]*?)```/.exec(sectionOf(r.body, "Compose"))?.[1] ?? "";
+
+/** Words in each prose paragraph of a body (code blocks, tables and headings skipped; each list item counted alone). */
+function paragraphs(body: string): { words: number; text: string }[] {
+  const prose = body.replace(/```[\s\S]*?```/g, "");
+  const out: { words: number; text: string }[] = [];
+  for (const block of prose.split(/\n\s*\n/)) {
+    const lines = block.split("\n").filter((l) => l.trim() && !/^\s*(\||#)/.test(l));
+    const items: string[] = [];
+    for (const l of lines) if (/^\s*(- |\d+\. )/.test(l) || !items.length) items.push(l); else items[items.length - 1] += " " + l;
+    for (const t of items) out.push({ words: t.trim().split(/\s+/).filter(Boolean).length, text: t.trim().slice(0, 60) });
+  }
+  return out;
+}
+
+describe("looks and motions: recipes composed of kit parts", () => {
   const kit = kitExports();
 
+  for (const r of COMPOSED) {
+    const id = `${r.axis}/${r.name}`;
+    it(`${id}: Compose has a trait table naming kit parts and a shell importing only real kit exports`, () => {
+      const compose = sectionOf(r.body, "Compose");
+      expect(compose, id).toMatch(/^\| *Trait *\| *Kit part *\| *Props/m);
+      const rows = compose.split("\n").filter((l) => /^\|/.test(l) && !/^\| *-/.test(l)).slice(1);
+      expect(rows.length, id).toBeGreaterThanOrEqual(r.axis === "look" ? 5 : 4);
+      // every row names a kit part in backticks that aurora/kit exports
+      for (const row of rows) {
+        const part = row.split("|")[2] ?? "";
+        const names = [...part.matchAll(/`([A-Za-z]+)/g)].map((m) => m[1]);
+        expect(names.length, `${id}: ${row}`).toBeGreaterThan(0);
+        for (const k of names) expect(kit.has(k), `${id}: ${k} in "${row}"`).toBe(true);
+      }
+      const code = composeCode(r);
+      const lines = code.trimEnd().split("\n").length;
+      expect(lines, id).toBeGreaterThanOrEqual(r.axis === "look" ? 30 : 15);
+      expect(lines, id).toBeLessThanOrEqual(60);
+      const used = kitImports(code);
+      expect(used.length, id).toBeGreaterThan(0);
+      for (const k of used) expect(kit.has(k), `${id} imports ${k}`).toBe(true);
+      for (const i of [...code.matchAll(/from "([^"]+)"/g)].map((m) => m[1])) expect(SHELL_IMPORTS, `${id} imports ${i}`).toContain(i);
+      // tokens only: no Tailwind colour scales, no dark: variant, no network, no unseeded randomness
+      expect(code, id).not.toMatch(/\b(slate|gray|zinc|neutral|stone|blue|red|green)-\d{2,3}\b|\bdark:|https?:\/\/|Math\.random\(/);
+      // the front matter's kit list names what the shell imports
+      for (const k of used) expect(r.kit, `${id} kit list lacks ${k}`).toContain(k);
+    });
+
+    it(`${id}: Never lists at least five concrete failures`, () => {
+      expect(sectionOf(r.body, "Never").split("\n").filter((l) => /^- /.test(l)).length, id).toBeGreaterThanOrEqual(5);
+    });
+
+    it(`${id}: no prose paragraph runs over 80 words`, () => {
+      for (const p of paragraphs(r.body)) expect(p.words, `${id}: "${p.text}…"`).toBeLessThanOrEqual(80);
+    });
+  }
+
+  for (const r of COMPOSED.filter((x) => x.axis === "motion"))
+    it(`motion/${r.name}: Compose says what happens under reduced motion`, () => {
+      expect(sectionOf(r.body, "Compose"), r.name).toMatch(/reduced motion/i);
+    });
+
+  for (const n of STARTERS)
+    it(`${n}: the starter's App.tsx is the Compose shell, byte for byte`, () => {
+      const look = get("look", n);
+      expect(look.files["App.tsx"].trim(), n).toBe(composeCode(look).trim());
+    });
+});
+
+describe("element looks: their own elements", () => {
   it("DEFAULTS.look is fluid", async () => {
     const { DEFAULTS } = await import("../src/recipes/find.ts");
     expect(DEFAULTS.look).toBe("fluid");
   });
 
-  for (const n of ELEMENT_LOOKS) {
-    it(`${n}: Compose has a trait table and a 30–60 line shell importing only real kit exports`, () => {
-      const compose = sectionOf(get("look", n).body, "Compose");
-      expect(compose, n).toMatch(/^\| *Trait *\| *Kit part *\| *Props/m);
-      const rows = compose.split("\n").filter((l) => /^\|/.test(l) && !/^\| *-/.test(l)).slice(1);
-      expect(rows.length, n).toBeGreaterThanOrEqual(5);
-      // every row names a kit part in backticks that aurora/kit exports
-      for (const row of rows) {
-        const part = row.split("|")[2] ?? "";
-        const names = [...part.matchAll(/`([A-Za-z]+)/g)].map((m) => m[1]);
-        expect(names.length, `${n}: ${row}`).toBeGreaterThan(0);
-        for (const k of names) expect(kit.has(k), `${n}: ${k} in "${row}"`).toBe(true);
-      }
-      const code = /```tsx\n([\s\S]*?)```/.exec(compose)?.[1] ?? "";
-      const lines = code.trimEnd().split("\n").length;
-      expect(lines, n).toBeGreaterThanOrEqual(30);
-      expect(lines, n).toBeLessThanOrEqual(60);
-      const used = kitImports(code);
-      expect(used.length, n).toBeGreaterThan(0);
-      for (const k of used) expect(kit.has(k), `${n} imports ${k}`).toBe(true);
-      for (const i of [...code.matchAll(/from "([^"]+)"/g)].map((m) => m[1]))
-        expect(["react", "aurora/kit", "./Body", "three", "@react-three/fiber", "motion/react"], `${n} imports ${i}`).toContain(i);
-      // tokens only: no Tailwind colour scales, no dark: variant, no network
-      expect(code, n).not.toMatch(/\b(slate|gray|zinc|neutral|stone|blue|red|green)-\d{2,3}\b|\bdark:|https?:\/\//);
-    });
-
-    it(`${n}: the starter is the Compose shell and uses at least 3 of the look's own elements`, () => {
-      const look = get("look", n);
-      const code = /```tsx\n([\s\S]*?)```/.exec(sectionOf(look.body, "Compose"))?.[1] ?? "";
-      expect(look.files["App.tsx"].trim(), n).toBe(code.trim());
-      const used = kitImports(look.files["App.tsx"]);
+  for (const n of ELEMENT_LOOKS)
+    it(`${n}: the starter uses at least 3 of the look's own elements`, () => {
+      const used = kitImports(get("look", n).files["App.tsx"]);
       const own = used.filter((k) => OWN[n].includes(k));
       expect(own.length, `${n} uses ${own.join(", ")}`).toBeGreaterThanOrEqual(3);
-      // the front matter's kit list names what the starter imports
-      for (const k of used) expect(look.kit, `${n} kit list lacks ${k}`).toContain(k);
     });
-
-    it(`${n}: Never lists at least five concrete failures`, () => {
-      const never = sectionOf(get("look", n).body, "Never");
-      expect(never.split("\n").filter((l) => /^- /.test(l)).length, n).toBeGreaterThanOrEqual(5);
-    });
-  }
 });

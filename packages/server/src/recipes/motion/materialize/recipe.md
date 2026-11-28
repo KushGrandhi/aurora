@@ -4,7 +4,7 @@ when: content that materializes and morphs in place, a detail panel, sheet, card
 tags: materialize, morph, appear, transition, detail panel, sheet, modal, popover, expand, shared element, layout animation, reveal, blur, crossfade
 pairs: form/reference, form/inspector, form/landing, look/field-guide, look/sage-inspector
 avoid: motion/stepped
-kit: Materialize, Pane, useFluid, Reveal, Stagger
+kit: Materialize, Pane, useFluid, Press, Sheet, Reveal, Stagger
 ---
 # Materialize
 
@@ -14,23 +14,65 @@ Content that **comes and goes in place**: a detail panel when a specimen is pick
 
 ## How it works
 
-**Appear and leave on the same path:** `<Materialize show={open}>…</Materialize>` fades in, grows slightly and clears an 8px blur, and reverses exactly on the way out. It is interruptible: toggling mid-way turns it around from where it is.
+**Appear and leave on the same path:** the new thing fades in, grows slightly and clears an 8px blur, and reverses exactly on the way out. Toggling mid-way turns it around from where it is.
 
-**Morph:** when one thing becomes another (a card into a detail, a bar chart into a line), give both the same `layoutId` with `motion`, so it moves and resizes from one to the other instead of crossfading in place:
-
-```tsx
-<motion.div layoutId={`card-${id}`} transition={spring()} />
-```
-
-with `const { spring } = useFluid()` (the default spring: bounce 0, about 0.4 s). Shared layout reads as one object changing, which is easier to follow than two.
+**Morph:** when one thing becomes another (a card into a detail, a bar chart into a line), give both the same `layoutId` and render only one of them at a time, so it moves and resizes from one to the other instead of crossfading in place. Shared layout reads as one object changing, which is easier to follow than two.
 
 **Lists:** when items are added, removed or re-sorted, `layout` on each item moves it to its new place on a spring; new items materialize, removed ones leave the way they came.
 
-**Hierarchy:** something that materializes above the page (a sheet, a popover) sits on a `Pane` (`thin` for small, `thick` for a sheet over busy content); a detail that belongs to the page stays on the page.
+**Hierarchy:** something that materializes above the page (a sheet, a popover) sits on a frosted layer; a detail that belongs to the page stays on the page.
 
-**Entrances on first view:** `<Reveal spring>` once per section, or `<Stagger spring="gentle">` for the opening; not for every element.
+## Compose
 
-**Reduced motion:** opacity only, no grow, blur or travel (the kit parts do this already).
+| Trait | Kit part | Props and values |
+|---|---|---|
+| In and out along one path, interruptible | `Materialize` | `show={open}` around the detail; fade, scale 0.96 to 1, `blur(8px)` to 0, on the default spring |
+| One thing travelling instead of two blinking | `useFluid` | `<motion.div layoutId="pick" transition={spring()} />`, rendered in one place at a time (a card into its detail, a marker between picks); `spring()` is bounce 0, 0.4 s |
+| A floating detail sits on material | `Pane` | `level="thin"` for a popover, `"thick"` for a panel over busy content |
+| The card that opens it gives on press | `Press` | `scale={0.98}` around the card's button |
+| A detail too big for a popover | `Sheet` | `open`, `onClose`, `detents={[0.5, 0.92]}`; it leaves downward, the way it came |
+| Entrances on first view | `Reveal`, `Stagger` | `<Reveal spring>` once per section; `<Stagger spring="gentle">` for the opening only |
+
+Under reduced motion `Materialize` uses opacity only (no grow, blur or travel), `spring()` returns `{ duration: 0 }` so morphs jump, and `Sheet` opens in place.
+
+```tsx
+import { useRef, useState } from "react";
+import { motion } from "motion/react";
+import { Materialize, Pane, Press, useFluid } from "aurora/kit";
+
+// A grid of cards that stays still. Picking one moves a single marker to it (one shared layoutId, so it travels
+// instead of blinking), and the detail materializes on a frosted pane below; closing reverses the same path.
+const ITEMS = [{ id: "a", name: "Assam", note: "Malty, strong, from the Brahmaputra valley." }, { id: "d", name: "Darjeeling", note: "Light, floral, grown at altitude." }];
+
+export default function Picks() {
+  const [picked, setPicked] = useState<string | null>(null);
+  const { spring } = useFluid();
+  const item = ITEMS.find((i) => i.id === picked);
+  const shown = useRef(item); // the detail keeps its words while it leaves
+  if (item) shown.current = item;
+  return (
+    <div className="grid gap-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        {ITEMS.map((i) => (
+          <Press key={i.id} block scale={0.98}>
+            <button type="button" onClick={() => setPicked(picked === i.id ? null : i.id)} aria-expanded={picked === i.id}
+              className="kit-focus relative w-full rounded-2xl bg-surface p-4 text-left font-display text-xl">
+              {i.name}
+              {picked === i.id && <motion.span layoutId="pick" transition={spring()} className="absolute inset-x-4 bottom-2 h-0.5 bg-accent" />}
+            </button>
+          </Press>
+        ))}
+      </div>
+      <Materialize show={!!item}>
+        <Pane level="thick" className="rounded-2xl p-5">
+          <h3 className="font-display text-2xl">{shown.current?.name}</h3>
+          <p className="mt-2 text-ink-2">{shown.current?.note}</p>
+        </Pane>
+      </Materialize>
+    </div>
+  );
+}
+```
 
 ## Never
 

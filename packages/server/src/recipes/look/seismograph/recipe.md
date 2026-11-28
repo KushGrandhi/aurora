@@ -4,7 +4,7 @@ when: a phosphor-green terminal look, glowing mono type on black with scanlines,
 tags: seismograph, terminal, phosphor, crt, retro computer, green screen, hacker, mission control, signals, logs, live data, scanlines, monospace, ops
 pairs: form/monitor, form/explainer, form/what-if, motion/continuous, motion/stepped
 avoid: motion/scroll-scrub
-kit: Surface, useClock, Reveal
+kit: useStepped, useClock, Scrubber, Legend, useFluid, Glow
 ---
 # Seismograph
 
@@ -22,18 +22,68 @@ Live signals and machines: **earthquakes, network traffic, server health, sensor
 
 **Fonts:** a pixel terminal face for display, a clean mono for body: `"fonts": { "display": "VT323", "body": "JetBrains Mono" }`. Alternatives: Share Tech Mono, IBM Plex Mono.
 
-**Surface:** scanlines over everything (a fixed overlay, `repeating-linear-gradient(0deg, rgba(0,0,0,.28) 0 1px, transparent 1px 3px)` with `pointer-events: none`), and a faint glow on accent type (`filter: drop-shadow(0 0 4px var(--accent))`).
+**Layout:**
+- Scanlines over everything: a fixed overlay (`repeating-linear-gradient(0deg, rgba(0,0,0,.28) 0 1px, transparent 1px 3px)`, `pointer-events: none`).
+- A header line in uppercase mono with `//` separators (`NETWORK // GLOBAL // LIVE`), a glowing display headline in uppercase (`filter: drop-shadow(0 0 4px var(--accent))`, on accent type only).
+- Readouts: a small muted caps label above, the value in the display face, right aligned. Grids as dashed accent lines at low opacity.
+- Buttons as outlined accent boxes: `▶ PLAY`, `■ STOP`. Lines and dots in the accent at varying opacity: old data fades, fresh data glows.
 
-**Materials:** light on glass. Lines and dots in the accent at varying opacity; old data fades, fresh data glows. In 3D, `Glow` on black.
+**Motion character:** instrument motion. Traces scroll, the newest event pings once (a ring that grows and fades), clocks and cursors tick in steps. Fast and exact, no bounce. Under reduced motion, pings stop, the cursor stays lit and fresh items are marked by colour alone.
 
-**Components:**
-- A header line in uppercase mono with `//` separators (`NETWORK // GLOBAL // LIVE`), a glowing display headline in uppercase.
-- Readouts: label above in small muted caps, value in the display face, right aligned.
-- Grids as dashed accent lines at low opacity.
-- Buttons as outlined accent boxes with `▶ PLAY`, `■ STOP`.
-- A strip chart (the seismograph trace) that doubles as a scrubber.
+## Compose
 
-**Motion character:** instrument motion. Traces scroll, the newest event pings once (a ring that grows and fades), clocks tick in steps. Fast and exact, no bounce. Under reduced motion, pings stop and fresh items are marked by colour alone.
+| Trait | Kit part | Props and values |
+|---|---|---|
+| Cursor and clock readouts that tick, not glide | `useStepped` | `useStepped(2)` for the cursor (`frame % 2`), `useStepped(1)` for a seconds readout; paused under reduced motion |
+| Traces that scroll on one clock | `useClock` | `useClock({ speed: 60, period: 86400 })`; one animation loop reads `clock.ref.current` and shifts the trace's `transform` |
+| The strip chart doubles as a scrubber | `Scrubber` | `clock`, `marks={[{ at: 3600 * 4, label: "M5.1" }]}`, `label="Time of day"`; its track and thumb take the phosphor accent |
+| Channel keys that filter | `Legend` | `items` with `name`, `color: "--accent"` or `"--warn"`, `active`, `onClick` |
+| The newest event pings once | `useFluid` | `const { reduced } = useFluid()`; render the ring only when `!reduced`, a `motion.circle` from `r` 4 to 24, opacity 1 to 0, once |
+| A glowing 3D globe or radar | `Glow` | `<Glow color="--accent" intensity={0.6} />` on wireframe meshes over black |
+
+The shell below is the starter's `App.tsx`, byte for byte: the black screen, the scanlines, the status header with its stepped cursor and the status line around the form's layout.
+
+```tsx
+import { useStepped } from "aurora/kit";
+import Body from "./Body";
+
+// Seismograph: a black phosphor screen, scanlines over everything (they never catch the pointer), a status header
+// in uppercase mono with a cursor that blinks in held steps, the form's layout on the screen, and a status line.
+const STATION = { system: "Field station", location: "Sector 7", status: "Live" };
+const FOOTER = "Signal nominal. Readings refresh as they arrive.";
+
+const CSS = `
+.scan{background:repeating-linear-gradient(0deg,rgba(0,0,0,.28) 0 1px,transparent 1px 3px)}
+.glow{filter:drop-shadow(0 0 4px var(--accent))}
+`;
+
+/** The cursor ticks on a 2 fps stepped clock; under reduced motion the clock is paused and the cursor stays lit. */
+function Cursor() {
+  const { frame } = useStepped(2);
+  return <span aria-hidden style={{ opacity: frame % 2 ? 0 : 1 }}>_</span>;
+}
+
+export default function App() {
+  return (
+    <div className="relative min-h-screen bg-page font-body text-ink">
+      <style>{CSS}</style>
+      <div className="scan pointer-events-none fixed inset-0 z-20" aria-hidden />
+      <header className="mx-auto max-w-6xl px-5 pt-6 md:px-10">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[color-mix(in_oklab,var(--accent),transparent_70%)] pb-3 text-xs uppercase tracking-[0.3em] text-muted">
+          <span>{STATION.system} // {STATION.location}</span>
+          <span className="glow text-accent">● {STATION.status}<Cursor /></span>
+        </div>
+      </header>
+      <main className="relative">
+        <Body />
+      </main>
+      <footer className="mx-auto max-w-6xl px-5 pb-10 md:px-10">
+        <p className="border-t border-[color-mix(in_oklab,var(--accent),transparent_70%)] pt-3 text-xs uppercase tracking-[0.2em] text-muted">&gt; {FOOTER}</p>
+      </footer>
+    </div>
+  );
+}
+```
 
 ## Never
 
@@ -41,7 +91,8 @@ Live signals and machines: **earthquakes, network traffic, server health, sensor
 - Colours outside the green family, except `warn` for warnings.
 - Scroll-scrubbed cinematic travel: this look reads live data, not a film.
 - Scanlines so dark the text loses contrast.
-- Pings that keep pulsing under reduced motion.
+- Pings that keep pulsing, or a blinking cursor, under reduced motion.
+- A smooth CSS blink or tween on a readout: instruments tick.
 
 ## Make it yours
 
