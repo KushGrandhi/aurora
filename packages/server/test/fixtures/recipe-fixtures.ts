@@ -24,6 +24,7 @@ const ROWS: Row[] = [
   ["look", "picture-book", "Picture book", "Round shapes, bright primary colours and big friendly lettering for children and playful topics.", "kids, children, playful, friendly, colourful, cartoon, fun, school"],
   ["look", "cinematic-dark", "Cinematic dark", "Near-black screen, glowing accents and wide letterboxed framing, like a film trailer.", "film, trailer, dramatic, glow, premium, launch, night"],
   ["look", "sage-inspector", "Sage inspector", "Calm grey-green panels with dense small type, built for long working sessions in a data tool.", "dense, tool, panels, analyst, quiet, workbench"],
+  ["look", "fluid", "Fluid", "Translucent material, tight display type and springs, calm and content-first; the default look.", "apple, clean, material, springs, calm, default"],
   ["motion", "fluid", "Fluid", "Gentle easing so things drift into place; the default when nothing special is called for.", "smooth, gentle, easing, default, subtle"],
   ["motion", "scroll-scrub", "Scroll scrub", "Movement is tied to scroll position, so the reader scrubs through a sequence by scrolling.", "scroll, scrubbing, timeline, sequence, parallax, pinned, phases"],
   ["motion", "stepped", "Stepped", "Content advances in discrete steps on a click or key press, one stage at a time.", "steps, click, stages, slideshow, sequence, paging"],

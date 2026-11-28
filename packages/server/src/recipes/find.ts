@@ -2,7 +2,7 @@ import type { Axis, Recipe } from "./load.ts";
 import { hasStarter } from "./start.ts";
 
 export type Pick = { recipe: Recipe; score: number; why: string };
-export const DEFAULTS: Record<Axis, string> = { form: "explainer", look: "editorial-paper", motion: "fluid" };
+export const DEFAULTS: Record<Axis, string> = { form: "explainer", look: "fluid", motion: "fluid" };
 
 const AXES: Axis[] = ["form", "look", "motion"];
 const K1 = 1.2, B = 0.75;
@@ -114,9 +114,9 @@ export const LOOP_STEP_AFTER_START = 4;
 
 /**
  * The compact top block of aurora_guide({need}): the best pick per axis (an unmatched axis shows its default and says
- * so), then the next call. `start` names a concrete look only when the look matched and has a starter and the form
- * has a skeleton; an unmatched look is never filled in for the model (that would make one look the template for
- * everything). No "Also on this axis" lists; under 1,500 characters.
+ * so), then the next call. `start` names a matched look when it has a starter and the form has a skeleton. An unmatched
+ * look asks the model to choose one from the subject first, and offers only the default look (Fluid, calm enough to
+ * suit anything) as the safe fallback, never another concrete look. No "Also on this axis" lists; under 1,500 characters.
  */
 export function formatPicks(need: string, picks: Record<Axis, Pick[]>, all: Recipe[]): string {
   const clean = clip(need.trim().replace(/\s+/g, " "), 120);
@@ -139,7 +139,11 @@ export function formatPicks(need: string, picks: Record<Axis, Pick[]>, all: Reci
     const find = `aurora_guide({"find": "${clip(clean.replace(/["\\]/g, ""), 60) || "<what you are making>"}"})`;
     lines.push(`No look matched this subject: choose one from the subject (references/design-language.md), or see every look with ${find}.`);
     if (form && form.score > 0 && skeleton)
-      lines.push(`With a look that has a starter (${all.filter(hasStarter).map((r) => r.name).join(", ")}): ${startOf("<a look you choose>", form.recipe.name)} renders a working page in this form. ${after}`);
+      lines.push(`With a look that has a starter (${all.filter(hasStarter).map((r) => r.name).join(", ")}): ${startOf("<a look you choose>", form.recipe.name)} renders a working page in this form.`);
+    const fallback = all.find((r) => r.axis === "look" && r.name === DEFAULTS.look);
+    if (fallback && skeleton && hasStarter(fallback))
+      lines.push(`If unsure, ${fallback.title} is the safe default: ${startOf(fallback.name, form!.recipe.name)} renders a working page in it. ${after}`);
+    else if (fallback) lines.push(`If unsure, ${fallback.title} is the safe default: aurora_guide({"recipe": "${id(fallback)}"}) explains it.`);
   }
   lines.push("These are suggestions, not rules: if the task needs something they don't fit, build your own (the guide below explains how).");
   return lines.join("\n");

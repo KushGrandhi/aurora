@@ -1,0 +1,41 @@
+{
+  "v": 2,
+  "id": "__ID__",
+  "title": "__TITLE__",
+  "summary": "__SUMMARY__",
+  "palette": {
+    "accent": "#0071e3",
+    "series": [
+      "#0071e3",
+      "#8e5cf7",
+      "#2fbf8f"
+    ]
+  },
+  "fonts": {
+    "display": "Inter Tight",
+    "body": "Inter",
+    "mono": "JetBrains Mono"
+  },
+  "sections": [
+    {
+      "id": "main",
+      "layout": "grid",
+      "items": [
+        {
+          "id": "page",
+          "span": 12,
+          "c": {
+            "type": "design",
+            "framework": "react",
+            "display": "page",
+            "files": {
+              "App.tsx": "__FILE__",
+              "Body.tsx": "__BODY__",
+              "content.ts": "__CONTENT__"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

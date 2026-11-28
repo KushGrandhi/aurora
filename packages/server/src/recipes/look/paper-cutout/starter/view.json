@@ -1,0 +1,42 @@
+{
+  "v": 2,
+  "id": "__ID__",
+  "title": "__TITLE__",
+  "summary": "__SUMMARY__",
+  "palette": {
+    "page": "#efe6d2",
+    "ink": "#2a2522",
+    "accent": "#b8402b",
+    "series": [
+      "#b8402b",
+      "#2e7d6b",
+      "#2b3a67"
+    ]
+  },
+  "fonts": {
+    "display": "Fraunces",
+    "body": "Nunito"
+  },
+  "sections": [
+    {
+      "id": "main",
+      "layout": "grid",
+      "items": [
+        {
+          "id": "page",
+          "span": 12,
+          "c": {
+            "type": "design",
+            "framework": "react",
+            "display": "page",
+            "files": {
+              "App.tsx": "__FILE__",
+              "Body.tsx": "__BODY__",
+              "content.ts": "__CONTENT__"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

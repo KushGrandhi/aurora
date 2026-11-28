@@ -185,26 +185,40 @@ describe("formatPicks (the compact top block for aurora_guide({need}))", () => {
       expect(out.split("\n")[0]).toContain("Nothing matched; these are placeholders.");
     }
   });
-  test("an unmatched look never gets a start call or a recipe call in a concrete look", () => {
+  test("an unmatched look offers Fluid's start as the safe default, and no other concrete look", () => {
     for (const need of ["zzqx", "ukulele riff trainer for a song"]) {
       const out = formatPicks(need, findRecipes(real, need, 1), real);
-      expect(out).not.toMatch(/start\(\{"look": "[a-z]/);
+      expect(DEFAULTS.look).toBe("fluid");
+      expect(out).toContain('If unsure, Fluid is the safe default: start({"look": "fluid", "form": "explainer", "viewId": "<id>", "title": "<title>"})');
+      expect(out.match(/start\(\{"look": "[a-z]/g)).toHaveLength(1);
       expect(out).not.toContain('aurora_guide({"recipe": "look/');
       expect(out).toContain("No look matched this subject");
       expect(out).toContain("references/design-language.md");
       expect(out).toContain('aurora_guide({"find"');
+      // recipes stay optional
+      expect(out).toContain("These are suggestions, not rules");
     }
   });
-  test("a form-only match with a skeleton offers start with a look you choose, not the default look's recipe", () => {
+  test("a form-only match with a skeleton offers start with a look you choose, and Fluid as the safe default", () => {
     const need = "a daily status board for my team";
     const picks = findRecipes(real, need, 1);
     expect(picks.form[0].recipe.name).toBe("monitor");
     expect(picks.look[0].score).toBe(0);
     const out = formatPicks(need, picks, real);
     expect(out).toContain('start({"look": "<a look you choose>", "form": "monitor"');
-    expect(out).toContain("(blueprint, editorial-paper, seismograph)");
+    expect(out).toContain("(blueprint, editorial-paper, fluid, neon-lowpoly, paper-cutout, seismograph, silent-film)");
+    expect(out).toContain('If unsure, Fluid is the safe default: start({"look": "fluid", "form": "monitor"');
     expect(out).not.toContain('aurora_guide({"recipe": "look/');
     expect(out.split("\n")[0]).not.toContain("placeholders");
+  });
+  test("a form without a skeleton and no look match gets Fluid's recipe as the safe default", () => {
+    const need = "a lookup of every entry";
+    const picks = findRecipes(real, need, 1);
+    expect(picks.form[0].recipe.name).toBe("reference");
+    expect(picks.look[0].score).toBe(0);
+    const out = formatPicks(need, picks, real);
+    expect(out).toContain('If unsure, Fluid is the safe default: aurora_guide({"recipe": "look/fluid"})');
+    expect(out).not.toContain("start(");
   });
   test("a dashboard of server errors this week still gets start(seismograph, monitor)", () => {
     const need = "dashboard of server errors this week";

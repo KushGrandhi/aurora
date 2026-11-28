@@ -8,10 +8,19 @@ import { forServer } from "../src/skill.ts";
 
 const NAMES = {
   form: ["story", "explainer", "mechanism", "inspector", "ranking", "monitor", "what-if", "reference", "landing"],
-  look: ["editorial-paper", "blueprint", "swiss-poster", "seismograph", "field-guide", "brutalist", "picture-book", "cinematic-dark", "sage-inspector"],
+  look: ["editorial-paper", "blueprint", "swiss-poster", "seismograph", "field-guide", "brutalist", "picture-book", "cinematic-dark", "sage-inspector", "fluid", "paper-cutout", "neon-lowpoly", "silent-film"],
   motion: ["fluid", "scroll-scrub", "stepped", "draw-on", "continuous", "materialize"],
 } as const;
-const STARTERS = ["editorial-paper", "blueprint", "seismograph"];
+// The element looks (Plan B): recipes that are exact compositions of kit parts, each with a starter.
+// OWN is each look's own elements; its starter must use at least three of them.
+const OWN: Record<string, string[]> = {
+  fluid: ["Display", "Segmented", "Toggle", "Sheet", "Counter", "Card", "Pane", "Press", "Draggable", "Materialize", "Surface"],
+  "paper-cutout": ["Cutout", "PaperStack", "Pin", "edgePath", "useStepped", "Grain"],
+  "neon-lowpoly": ["Neon", "Toon", "LowPoly", "NeonGrid", "Bloom", "SynthSun", "NeonText"],
+  "silent-film": ["Film", "TitleCard", "Iris", "useStepped", "Grain"],
+};
+const ELEMENT_LOOKS = Object.keys(OWN);
+const STARTERS = ["editorial-paper", "blueprint", "seismograph", ...ELEMENT_LOOKS];
 const SKELETONS = ["story", "explainer", "what-if", "monitor", "landing"];
 const HEADINGS = ["When it fits", "How it works", "Never", "Make it yours", "Example"];
 const LICENCE = 'Adapted from emilkowalski/skills (apple-design), MIT licence, and Apple\'s WWDC 2018 talk "Designing Fluid Interfaces".';
@@ -52,7 +61,8 @@ describe("built-in recipes", () => {
     for (const r of all) {
       expect(r.body.trimStart().startsWith(`# ${r.title}\n`), `${r.axis}/${r.name} title`).toBe(true);
       const h2 = [...r.body.matchAll(/^## (.+)$/gm)].map((m) => m[1].trim());
-      const want = r.axis === "look" && STARTERS.includes(r.name) ? [...HEADINGS, "Starter"]
+      const want = r.axis === "look" && ELEMENT_LOOKS.includes(r.name) ? [HEADINGS[0], HEADINGS[1], "Compose", ...HEADINGS.slice(2), "Starter"]
+        : r.axis === "look" && STARTERS.includes(r.name) ? [...HEADINGS, "Starter"]
         : r.axis === "form" && SKELETONS.includes(r.name) ? [...HEADINGS, "Skeleton"] : HEADINGS;
       expect(h2, `${r.axis}/${r.name} headings`).toEqual(want);
     }
@@ -101,7 +111,7 @@ describe("built-in recipes", () => {
 });
 
 describe("starters and skeletons", () => {
-  it("only the three looks have starters, and only the five forms have skeletons", () => {
+  it("only the listed looks have starters, and only the five forms have skeletons", () => {
     expect(all.filter((r) => r.axis === "look" && Object.keys(r.files).length).map((r) => r.name).sort()).toEqual([...STARTERS].sort());
     expect(all.filter((r) => r.axis === "form" && Object.keys(r.files).length).map((r) => r.name).sort()).toEqual([...SKELETONS].sort());
   });
@@ -113,7 +123,9 @@ describe("starters and skeletons", () => {
       for (const p of ["__ID__", "__TITLE__", "__SUMMARY__", "__FILE__", "__BODY__", "__CONTENT__"]) expect(raw, `${n} ${p}`).toContain(p);
       const v = JSON.parse(raw);
       expect(v.id).toBe("__ID__");
-      expect(v.palette?.page).toBeTruthy();
+      // Fluid follows the person's light or dark choice (no page); every other starter sets its own stage
+      if (n === "fluid") expect(v.palette?.page).toBeUndefined();
+      else expect(v.palette?.page).toBeTruthy();
       expect(v.fonts?.display).toBeTruthy();
       expect(v.sections).toHaveLength(1);
       expect(v.sections[0].items).toHaveLength(1);
@@ -179,4 +191,61 @@ describe("starters and skeletons", () => {
       expect(sk, n).toContain("keep `Body.tsx` unless you want a different layout");
     }
   });
+});
+
+/** A recipe's `## <heading>` section, up to the next `## `. */
+const sectionOf = (body: string, h: string) => (body.split(new RegExp(`^## ${h}\\s*$`, "m"))[1] ?? "").split(/^## /m)[0];
+const kitImports = (code: string) => [...code.matchAll(/import\s*\{([^}]*)\}\s*from\s*"aurora\/kit"/g)]
+  .flatMap((m) => m[1].split(",").map((x) => x.trim().replace(/^type\s+/, "").split(/\s+as\s+/)[0].trim()).filter(Boolean));
+
+describe("element looks: recipes composed of kit parts", () => {
+  const kit = kitExports();
+
+  it("DEFAULTS.look is fluid", async () => {
+    const { DEFAULTS } = await import("../src/recipes/find.ts");
+    expect(DEFAULTS.look).toBe("fluid");
+  });
+
+  for (const n of ELEMENT_LOOKS) {
+    it(`${n}: Compose has a trait table and a 30–60 line shell importing only real kit exports`, () => {
+      const compose = sectionOf(get("look", n).body, "Compose");
+      expect(compose, n).toMatch(/^\| *Trait *\| *Kit part *\| *Props/m);
+      const rows = compose.split("\n").filter((l) => /^\|/.test(l) && !/^\| *-/.test(l)).slice(1);
+      expect(rows.length, n).toBeGreaterThanOrEqual(5);
+      // every row names a kit part in backticks that aurora/kit exports
+      for (const row of rows) {
+        const part = row.split("|")[2] ?? "";
+        const names = [...part.matchAll(/`([A-Za-z]+)/g)].map((m) => m[1]);
+        expect(names.length, `${n}: ${row}`).toBeGreaterThan(0);
+        for (const k of names) expect(kit.has(k), `${n}: ${k} in "${row}"`).toBe(true);
+      }
+      const code = /```tsx\n([\s\S]*?)```/.exec(compose)?.[1] ?? "";
+      const lines = code.trimEnd().split("\n").length;
+      expect(lines, n).toBeGreaterThanOrEqual(30);
+      expect(lines, n).toBeLessThanOrEqual(60);
+      const used = kitImports(code);
+      expect(used.length, n).toBeGreaterThan(0);
+      for (const k of used) expect(kit.has(k), `${n} imports ${k}`).toBe(true);
+      for (const i of [...code.matchAll(/from "([^"]+)"/g)].map((m) => m[1]))
+        expect(["react", "aurora/kit", "./Body", "three", "@react-three/fiber", "motion/react"], `${n} imports ${i}`).toContain(i);
+      // tokens only: no Tailwind colour scales, no dark: variant, no network
+      expect(code, n).not.toMatch(/\b(slate|gray|zinc|neutral|stone|blue|red|green)-\d{2,3}\b|\bdark:|https?:\/\//);
+    });
+
+    it(`${n}: the starter is the Compose shell and uses at least 3 of the look's own elements`, () => {
+      const look = get("look", n);
+      const code = /```tsx\n([\s\S]*?)```/.exec(sectionOf(look.body, "Compose"))?.[1] ?? "";
+      expect(look.files["App.tsx"].trim(), n).toBe(code.trim());
+      const used = kitImports(look.files["App.tsx"]);
+      const own = used.filter((k) => OWN[n].includes(k));
+      expect(own.length, `${n} uses ${own.join(", ")}`).toBeGreaterThanOrEqual(3);
+      // the front matter's kit list names what the starter imports
+      for (const k of used) expect(look.kit, `${n} kit list lacks ${k}`).toContain(k);
+    });
+
+    it(`${n}: Never lists at least five concrete failures`, () => {
+      const never = sectionOf(get("look", n).body, "Never");
+      expect(never.split("\n").filter((l) => /^- /.test(l)).length, n).toBeGreaterThanOrEqual(5);
+    });
+  }
 });
